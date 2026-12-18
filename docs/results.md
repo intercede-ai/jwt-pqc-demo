@@ -243,7 +243,7 @@ Accessibility checks and gaps: see decisions D22. Not tested: other browsers (Fi
 
 ### How it was run
 
-`dotnet test tests/PqcIdp.IntegrationTests` on the Windows 11 development host. The suite builds the images and starts three throwaway container stacks, each with its own test keys (decisions D24). Final run: **25 tests, 25 passed, 0 failed**, about 9 minutes including image builds. The first run had 3 failures: two were real findings, now built into the tests (test 6: the first call after rotation; test 10: nginx limits), and one was a bug in the harness (test 7's URL). See "Run history" below.
+`dotnet test tests/PqcIdp.IntegrationTests` on the Windows 11 development host. The suite builds the images and starts three throwaway container stacks, each with its own test keys (decisions D24). Final run: **26 tests, 26 passed, 0 failed**, about 10 minutes including image builds (test 6 now runs for ML-DSA-65 and RSA-3072; run 4 below). The first run had 3 failures: two were real findings, now built into the tests (test 6: the first call after rotation; test 10: nginx limits), and one was a bug in the harness (test 7's URL). See "Run history" below.
 
 | Component | Version |
 |---|---|
@@ -266,7 +266,7 @@ Routes: RS256 (RSA-2048), **RS384 (RSA-3072, added by the brief's addendum, deci
 | 3 | Wrong issuer, wrong audience, expired rejected | **Pass** (4 routes) | Tokens minted with the IdP's own test key and wrong in one way only; control token 200, each faulty one 401 with the matching error |
 | 4 | RS256 token rejected by ML-DSA APIs and the reverse | **Pass** | 4×4 matrix of correctly signed tokens with the right issuer and audience: only the API's own algorithm gets 200, the other 12 get 401. Also real IdP tokens: RS256 at both ML-DSA APIs and ML-DSA-65 at the RS256 API are rejected |
 | 5 | Refresh tokens return the correct algorithm | **Pass** (4 routes) | Refreshed access and ID tokens carry the route's `alg`. ML-DSA ID tokens from refresh have no `at_hash`; RSA ones do. RSK reuses the refresh token (no rotation by default) |
-| 6 | Key rotation | **Pass**, with two operational findings | See below |
+| 6 | Key rotation | **Pass** (ML-DSA-65 and RSA-3072), with two operational findings | See below |
 | 7 | Default IdentityModel 8.19.2 client with AKP keys in the JWKS | **Pass** | JwtBearer 10.0.16 resolved to IdentityModel `8.19.2+25d90ed3`. JWKS with 2 RSA and 2 AKP keys: RS256 token 200. An ML-DSA token gets 401 "signature key was not found", as expected; there is no crash and no effect on RS256 |
 | 8 | Platform without ML-DSA | **Pass** | On OpenSSL 3.0.13 with `Pqc:EnableMlDsa=false`: JWKS has RSA keys only, RS256 sign-in, API call and sign-out pass, and the home page shows ML-DSA "Not supported". With ML-DSA enabled, the Host, TestSite and TestApi each stop within about 4 s with the clear message below |
 | 9 | Back-channel logout with the RS256 default key | **Pass** | User signed in through the ML-DSA-65 client, then signed out at the IdP directly. The TestSite received a logout token signed **RS256** with the default key's `kid`, validated it as RS256-only, and ended 1 session; the next request was sent to the IdP login |
@@ -288,6 +288,8 @@ Routes: RS256 (RSA-2048), **RS384 (RSA-3072, added by the brief's addendum, deci
 | `KeyTool withdraw`, IdP restarted: `mldsa65-poc-1` gone from the JWKS | as expected |
 | T1 while the API still holds its cached JWKS | **200**, still accepted |
 | API cache refreshed (API restarted): T1 / T2 | **401** / 200 |
+
+**RSA-3072 (RS384), added after the Phase 5 review.** The same steps with certificate keys (key id = thumbprint + `RS384`; KeyTool `rotate RS384`, decisions D25) gave **identical results**: T1 200; after rotation the JWKS published the new and the old RS384 certificates; T2's first call 401 "The signature key was not found", then 200 after the refresh; T1 200; after withdrawal T1 was still accepted (200) until the API's cache refreshed, then 401, with T2 200. So both findings below apply equally to RSA and ML-DSA.
 
 Two operational findings, both standard JwtBearer behaviour and not specific to ML-DSA (decisions D25):
 
@@ -326,6 +328,8 @@ Not tested: **IIS** and **http.sys**. There is no IIS on this machine, and the b
 |---|---|---|
 | 1 | 18 passed, 3 failed | Test 6: the first call with the new `kid` was rejected (a finding, now asserted as a step). Test 7: harness bug, a double slash in the legacy API's URL. Test 10: ML-DSA-87 exceeded nginx's default buffers (a finding). Test 10 now also asserts against a 16 KB nginx and records the defaults |
 | 2 | **25 passed** | Also added the RSA-3072 / RS384 route (brief addendum) |
+| 3 | 25 passed, 1 failed | Test 6 now also rotates the RSA-3072 key (KeyTool `rotate RS384`, decisions D25); both rotation cases passed. **Test 9 failed once**: "no back-channel logout reached the TestSite". It passed in runs 1, 2 and 4, in the clean-clone run, and 5 times on its own, so the failure is intermittent and its cause is **not known**: the stack was removed before its logs could be read. The Docker VM clock was measured about 0.2 s *ahead* of Windows, which would not cause this failure. The test was hardened without loosening any check: it now compares only container timestamps (the new logout record against the one before sign-out), and a failure message now says whether the IdP's sign-out iframe was seen and what it returned |
+| 4 | **26 passed** | Same code as run 3, plus the test 9 hardening |
 
 ### Clean clone (acceptance)
 

@@ -30,7 +30,9 @@ public static class SiteFlows
         return await FinishIdpLogoutAsync(page, browser);
     }
 
-    public static async Task<Browser.Page> FinishIdpLogoutAsync(Browser.Page page, Browser browser)
+    /// <param name="trace">Optional: told what happened to the sign-out iframe, which is what makes
+    /// the IdP send back-channel logout notifications. For a test's failure message.</param>
+    public static async Task<Browser.Page> FinishIdpLogoutAsync(Browser.Page page, Browser browser, Action<string>? trace = null)
     {
         if (page.Url.AbsolutePath.Equals("/Account/Logout", StringComparison.OrdinalIgnoreCase)
             && Html.Forms(page.Html).FirstOrDefault(f => f.Fields.Any(x => x.Key == "logoutId")) is { } prompt)
@@ -40,7 +42,12 @@ public static class SiteFlows
         }
         if (Html.IframeSrc(page.Html) is { } iframe)
         {
-            await browser.GetAsync(new Uri(page.Url, iframe).ToString());
+            var frame = await browser.GetAsync(new Uri(page.Url, iframe).ToString());
+            trace?.Invoke($"sign-out iframe {new Uri(page.Url, iframe).AbsolutePath} returned {(int)frame.Status}");
+        }
+        else
+        {
+            trace?.Invoke($"no sign-out iframe on {page.Url.AbsolutePath} ({(int)page.Status}): {Excerpt(page.Text)}");
         }
         if (Html.AnchorHref(page.Html, "PostLogoutRedirectUri") is { } back)
         {

@@ -47,10 +47,20 @@ The packages are not committed. Rebuild them after a fresh clone or a change to 
 
 ## Run it locally (Linux containers)
 
-After building the RSK packages (above), create the test keys and secrets once: the RS256 certificate, the ML-DSA-65 and ML-DSA-87 keys, and the client secrets. They go into .NET user secrets, never into the repository. The KeyTool prints names only:
+After building the RSK packages (above), create the test keys and secrets once: the RS256 (RSA-2048) and RS384 (RSA-3072) certificates, the ML-DSA-65 and ML-DSA-87 keys, and the client secrets. They go into .NET user secrets, never into the repository. The KeyTool prints names only:
 
 ```powershell
 dotnet run --project src/PqcIdp.KeyTool -- init
+```
+
+To try a key rotation, `rotate` switches the IdP to a new key for one algorithm (`RS256`, `RS384`, `ML-DSA-65` or `ML-DSA-87`) and keeps publishing the old public key; `withdraw` stops publishing it. Restart the IdP after either (`docker compose restart idp`). Decisions D25 explains why this is a test procedure, not a production one.
+
+```powershell
+dotnet run --project src/PqcIdp.KeyTool -- rotate RS384
+```
+
+```powershell
+dotnet run --project src/PqcIdp.KeyTool -- withdraw RS384
 ```
 
 Then start the IdP, TestSite and TestApi:

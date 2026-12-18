@@ -12,31 +12,38 @@ namespace PqcIdp.IntegrationTests;
 [Collection(nameof(RotationStack))]
 public sealed class Test06KeyRotation(RotationStack rotation, ITestOutputHelper output)
 {
-    [Fact]
-    public async Task T06_rotated_key_keeps_old_tokens_valid_until_the_old_key_is_withdrawn()
+    // ML-DSA-65 (seed keys, key id -N) and RSA-3072 / RS384 (certificates, key id thumbprint + alg).
+    // Each case rotates only its own route's key, so the two cases share the stack safely.
+    [Theory]
+    [InlineData("mldsa65")]
+    [InlineData("rs3072")]
+    public async Task T06_rotated_key_keeps_old_tokens_valid_until_the_old_key_is_withdrawn(string suffix)
     {
         var stack = rotation.Stack;
-        var route = Routes.MlDsa65;
+        var route = Routes.BySuffix(suffix);
         var steps = new List<object>();
 
         // Token T1 from the first key.
         using var b1 = new Browser();
         var t1 = await Oidc.SignInAsync(stack, route, b1);
-        Assert.Equal("mldsa65-poc-1", t1.Access.Kid);
+        Assert.Equal(route.Algorithm, t1.Access.Alg);
+        Assert.Contains(t1.Access.Kid, await JwksKidsAsync(stack));
         Assert.Equal(HttpStatusCode.OK, (await Api.CallAsync(stack.Api, route.Api, t1.AccessToken)).Status);
-        steps.Add(new { step = "issued T1", kid = t1.Access.Kid });
+        steps.Add(new { route = route.Algorithm, step = "issued T1", kid = t1.Access.Kid });
 
         // Rotate: sign with a new key, keep publishing the old public key.
         await stack.KeyToolAsync("rotate", route.Algorithm);
         await stack.RestartAsync("idp");
         var kids = await JwksKidsAsync(stack);
-        Assert.Contains("mldsa65-poc-2", kids);
-        Assert.Contains("mldsa65-poc-1", kids);
-        steps.Add(new { step = "rotated", jwks = kids });
+        Assert.Contains(t1.Access.Kid, kids);
+        steps.Add(new { route = route.Algorithm, step = "rotated", jwks = kids });
 
         using var b2 = new Browser();
         var t2 = await Oidc.SignInAsync(stack, route, b2);
-        Assert.Equal("mldsa65-poc-2", t2.Access.Kid);
+        Assert.Equal(route.Algorithm, t2.Access.Alg);
+        Assert.NotEqual(t1.Access.Kid, t2.Access.Kid);
+        Assert.Contains(t2.Access.Kid, kids);
+        if (route.IsMlDsa) Assert.Equal(t1.Access.Kid[..^1] + "2", t2.Access.Kid);
         // The first T2 call meets a kid the API has not seen. ASP.NET Core's JwtBearer rejects
         // that request and only then asks for a JWKS refresh (at most once per RefreshInterval,
         // 1 s on this stack, 5 min by default), so a later request succeeds (decisions D25).
@@ -46,18 +53,19 @@ public sealed class Test06KeyRotation(RotationStack rotation, ITestOutputHelper 
         var t1Status = (await Api.CallAsync(stack.Api, route.Api, t1.AccessToken)).Status;
         Assert.Equal(HttpStatusCode.OK, t2Status);
         Assert.Equal(HttpStatusCode.OK, t1Status);
-        steps.Add(new { step = "after rotation", t2FirstCall = (int)t2First.Status, t2FirstError = t2First.WwwAuthenticate, t2AfterRefresh = (int)t2Status, t1 = (int)t1Status });
+        steps.Add(new { route = route.Algorithm, step = "after rotation", t2FirstCall = (int)t2First.Status, t2FirstError = t2First.WwwAuthenticate, t2AfterRefresh = (int)t2Status, t1 = (int)t1Status });
 
         // Withdraw the old public key.
         await stack.KeyToolAsync("withdraw", route.Algorithm);
         await stack.RestartAsync("idp");
         kids = await JwksKidsAsync(stack);
-        Assert.DoesNotContain("mldsa65-poc-1", kids);
+        Assert.DoesNotContain(t1.Access.Kid, kids);
+        Assert.Contains(t2.Access.Kid, kids);
 
         // The API still holds the JWKS it fetched before the withdrawal, so T1 is still accepted
         // until the API's cache refreshes (IdentityModel's AutomaticRefreshInterval: 12 h by default).
         var staleT1 = (await Api.CallAsync(stack.Api, route.Api, t1.AccessToken)).Status;
-        steps.Add(new { step = "withdrawn, API cache not yet refreshed", jwks = kids, t1 = (int)staleT1 });
+        steps.Add(new { route = route.Algorithm, step = "withdrawn, API cache not yet refreshed", jwks = kids, t1 = (int)staleT1 });
 
         // Refresh the cache (restart the API), then T1 is rejected and T2 still accepted.
         await stack.RestartAsync("api");
@@ -65,7 +73,7 @@ public sealed class Test06KeyRotation(RotationStack rotation, ITestOutputHelper 
         var t2After = await Api.CallAsync(stack.Api, route.Api, t2.AccessToken);
         Assert.Equal(HttpStatusCode.Unauthorized, t1After.Status);
         Assert.Equal(HttpStatusCode.OK, t2After.Status);
-        steps.Add(new { step = "withdrawn, API cache refreshed", t1 = (int)t1After.Status, t1Error = t1After.WwwAuthenticate, t2 = (int)t2After.Status });
+        steps.Add(new { route = route.Algorithm, step = "withdrawn, API cache refreshed", t1 = (int)t1After.Status, t1Error = t1After.WwwAuthenticate, t2 = (int)t2After.Status });
 
         Report.Write("T06", steps, output);
     }
@@ -143,28 +151,32 @@ public sealed class Tests07And09And10(MainStack main, ITestOutputHelper output)
         var route = Routes.MlDsa65;
         using var browser = new Browser();
         await SiteFlows.SignInAsync(Stack, route, browser);
-        var started = DateTimeOffset.UtcNow;
+
+        // The TestSite's last back-channel record before this sign-out, if any (other tests sign
+        // out too). Comparing against it keeps both timestamps on the container's clock.
+        using var http = new HttpClient();
+        var before = await LastBackChannelLogoutAsync(http);
+        DateTimeOffset? beforeAt = before is { } b ? b.GetProperty("receivedAt").GetDateTimeOffset() : null;
 
         // Sign out at the IdP directly (not through the TestSite), as a user would from another app.
+        var trace = new List<string>();
         var page = await browser.GetAsync($"{Stack.Idp}/Account/Logout");
-        await SiteFlows.FinishIdpLogoutAsync(page, browser);
+        await SiteFlows.FinishIdpLogoutAsync(page, browser, trace.Add);
 
-        // The IdP calls the TestSite's back-channel endpoint; wait for it to arrive.
-        using var http = new HttpClient();
+        // The IdP calls the TestSite's back-channel endpoint; wait for a new record to arrive.
         JsonElement record = default;
-        for (int i = 0; i < 40; i++)
+        bool arrived = false;
+        for (int i = 0; i < 40 && !arrived; i++)
         {
-            using var r = await http.GetAsync($"{Stack.Site}/diagnostics/backchannel-logout");
-            if (r.IsSuccessStatusCode)
+            if (await LastBackChannelLogoutAsync(http) is { } latest)
             {
-                record = await r.Content.ReadFromJsonAsync<JsonElement>();
-                if (record.GetProperty("receivedAt").GetDateTimeOffset() >= started) break;
+                record = latest;
+                arrived = beforeAt is null || latest.GetProperty("receivedAt").GetDateTimeOffset() > beforeAt;
             }
-            await Task.Delay(250);
+            if (!arrived) await Task.Delay(250);
         }
 
-        Assert.True(record.ValueKind == JsonValueKind.Object && record.GetProperty("receivedAt").GetDateTimeOffset() >= started,
-            "no back-channel logout reached the TestSite");
+        Assert.True(arrived, $"no back-channel logout reached the TestSite within 10 s; {string.Join("; ", trace)}");
         Assert.True(record.GetProperty("valid").GetBoolean(), record.ToString());
         Assert.Equal(PocRoutes.RS256, record.GetProperty("algorithm").GetString());
         Assert.Equal(route.ClientId, record.GetProperty("audience").GetString());
@@ -183,6 +195,12 @@ public sealed class Tests07And09And10(MainStack main, ITestOutputHelper output)
             logoutTokenKid = record.GetProperty("keyId").GetString(),
             sessionsEnded = record.GetProperty("sessionsEnded").GetInt32(),
         }, output);
+    }
+
+    private async Task<JsonElement?> LastBackChannelLogoutAsync(HttpClient http)
+    {
+        using var r = await http.GetAsync($"{Stack.Site}/diagnostics/backchannel-logout");
+        return r.IsSuccessStatusCode ? await r.Content.ReadFromJsonAsync<JsonElement>() : null;
     }
 
     // 10. Realistic claim sets through a reverse proxy. Measured against nginx with its default

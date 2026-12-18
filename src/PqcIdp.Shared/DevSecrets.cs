@@ -14,6 +14,21 @@ public static class DevSecrets
     /// <summary>Base64 PKCS#12 (no password) holding the RSA-3072 certificate for the RS384 route (brief addendum).</summary>
     public const string Rsa3072SigningPfx = "SigningKeys:Rsa3072:Pfx";
 
+    /// <summary>The signing certificate of an RSA route: RS256 (RSA-2048) or RS384 (RSA-3072).</summary>
+    public static string RsaSigningPfxFor(string algorithm) => algorithm switch
+    {
+        PocRoutes.RS256 => RsaSigningPfx,
+        PocRoutes.RS384 => Rsa3072SigningPfx,
+        _ => throw new ArgumentException($"{algorithm} is not an RSA route.", nameof(algorithm)),
+    };
+
+    /// <summary>
+    /// Base64 DER of the previous (rotated-out) RSA certificate, public part only, still published
+    /// for validation. For example "SigningKeys:Rsa3072:Previous:Cert".
+    /// </summary>
+    public static string RsaPreviousCert(string algorithm) =>
+        RsaSigningPfxFor(algorithm).Replace(":Pfx", ":Previous:Cert", StringComparison.Ordinal);
+
     /// <summary>Base64 32-byte ML-DSA private seed (FIPS 204 ξ) for an algorithm such as ML-DSA-65.</summary>
     public static string MlDsaSeed(string algorithm) => $"SigningKeys:{algorithm}:Seed";
 

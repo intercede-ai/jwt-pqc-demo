@@ -10,7 +10,10 @@
 //   dotnet run --project src/PqcIdp.KeyTool -- rotate ML-DSA-65
 //     new signing key (key id -N+1); the old key's PUBLIC key is kept as Previous:Pub so the
 //     IdP keeps publishing it for tokens already issued. The old seed is deleted.
-//   dotnet run --project src/PqcIdp.KeyTool -- withdraw ML-DSA-65
+//   dotnet run --project src/PqcIdp.KeyTool -- rotate RS384     (or RS256)
+//     new RSA certificate of the same size; the old certificate's PUBLIC part is kept as
+//     Previous:Cert (key id: thumbprint + algorithm, as RSK publishes it). The old PFX is deleted.
+//   dotnet run --project src/PqcIdp.KeyTool -- withdraw ML-DSA-65  (or RS384, ...)
 //     stop publishing the previous public key (brief, Phase 5 test 6)
 //
 // Existing values are kept unless --force is given. --store <path> uses another secrets.json
@@ -74,14 +77,16 @@ switch (command)
     case "withdraw":
     {
         var algorithm = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal) && a != args.ElementAtOrDefault(storeIndex + 1));
-        var route = PocRoutes.AllDefined.FirstOrDefault(r => r.IsMlDsa && r.Algorithm == algorithm);
+        var route = PocRoutes.AllDefined.FirstOrDefault(r => r.Algorithm == algorithm);
         if (route is null || algorithm is null)
         {
-            Console.Error.WriteLine("usage: KeyTool rotate|withdraw ML-DSA-65|ML-DSA-87 [--store <path>]");
+            Console.Error.WriteLine("usage: KeyTool rotate|withdraw RS256|RS384|ML-DSA-65|ML-DSA-87 [--store <path>]");
             return 1;
         }
 
         var store = Load(path);
+        if (!route.IsMlDsa) return RotateOrWithdrawRsa(command, algorithm, path, store);
+
         if (command == "withdraw")
         {
             bool removed = store.Remove(DevSecrets.MlDsaPreviousPub(algorithm));
@@ -130,6 +135,43 @@ switch (command)
     default:
         Console.WriteLine("usage: KeyTool init [--force] | list | rotate <alg> | withdraw <alg>   [--store <path>]");
         return command == "help" ? 0 : 1;
+}
+
+// RSA rotation for the RS256 and RS384 routes. Same shape as ML-DSA: the old private key is
+// replaced, and only the old certificate's public part stays, for the IdP to publish.
+static int RotateOrWithdrawRsa(string command, string algorithm, string path, JsonObject store)
+{
+    var previousName = DevSecrets.RsaPreviousCert(algorithm);
+    if (command == "withdraw")
+    {
+        bool removed = store.Remove(previousName);
+        Save(path, store);
+        Console.WriteLine(removed ? $"{algorithm}: previous certificate withdrawn" : $"{algorithm}: no previous certificate to withdraw");
+        return 0;
+    }
+
+    var pfxName = DevSecrets.RsaSigningPfxFor(algorithm);
+    var oldPfx = store[pfxName]?.GetValue<string>();
+    if (oldPfx is null)
+    {
+        Console.Error.WriteLine($"No {algorithm} certificate to rotate. Run init first.");
+        return 1;
+    }
+
+    int bits;
+    using (var oldCert = X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(oldPfx), password: null, X509KeyStorageFlags.EphemeralKeySet))
+    {
+        using var oldRsa = oldCert.GetRSAPublicKey()!;
+        bits = oldRsa.KeySize;
+        // X509ContentType.Cert exports the certificate only, never the private key.
+        store[previousName] = Convert.ToBase64String(oldCert.Export(X509ContentType.Cert));
+        Console.WriteLine($"{algorithm}: certificate {oldCert.Thumbprint} is now a published validation key only");
+    }
+
+    store[pfxName] = CreateRsaSigningPfx(bits, algorithm, out var note);
+    Save(path, store);
+    Console.WriteLine($"{algorithm}: {note}");
+    return 0;
 }
 
 static string CreateRsaSigningPfx(int bits, string algorithm, out string note)

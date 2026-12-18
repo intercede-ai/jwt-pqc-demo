@@ -59,8 +59,19 @@ if (routes.All.Any(r => r.Algorithm == PocRoutes.RS384))
     identityServer.AddSigningCredential(rsa3072Certificate, PocRoutes.RS384);
 }
 
-// ML-DSA keys after the RSA key (brief, Phase 3), restored from the KeyTool's 32-byte seeds.
+// After an RSA rotation (KeyTool rotate RS256|RS384), keep publishing the previous certificate's
+// public key until it is withdrawn. RSK gives it the key id thumbprint + algorithm, the same id
+// it had while it was signing, so tokens it signed still find it in the JWKS.
 var validationOnlyKeys = new List<string>();
+foreach (var algorithm in new[] { PocRoutes.RS256, PocRoutes.RS384 }.Where(a => routes.All.Any(r => r.Algorithm == a)))
+{
+    if (builder.Configuration[DevSecrets.RsaPreviousCert(algorithm)] is not { } previousCert) continue;
+    var previous = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(previousCert));
+    identityServer.AddValidationKey(previous, algorithm);
+    validationOnlyKeys.Add($"{algorithm} (certificate {previous.Thumbprint}, validation only)");
+}
+
+// ML-DSA keys after the RSA key (brief, Phase 3), restored from the KeyTool's 32-byte seeds.
 foreach (var route in routes.All.Where(r => r.IsMlDsa))
 {
     var seedBase64 = builder.Configuration[DevSecrets.MlDsaSeed(route.Algorithm)]
