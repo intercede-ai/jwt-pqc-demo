@@ -1,0 +1,3 @@
+[submodule "Open.IdentityServer"]
+	path = external/Open.IdentityServer
+	url = https://github.com/RockSolidKnowledge/Open.IdentityServer.git

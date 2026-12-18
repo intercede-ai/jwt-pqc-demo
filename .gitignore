@@ -485,3 +485,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# PqcIdp: locally built RSK packages and test output (rebuilt by eng/build-rsk.ps1)
+packages/local/*.nupkg
+artifacts/

@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Pin every transitive Microsoft.IdentityModel package to the same version as the direct ones. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+    <!-- Bump when the RSK pin changes: NuGet caches a version forever, so reusing one serves stale packages. -->
+    <RskVersion>4.0.0-pqc.1</RskVersion>
+    <IdentityModelVersion>8.25.0</IdentityModelVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Open.IdentityServer" Version="$(RskVersion)" />
+    <PackageVersion Include="Open.IdentityServer.Storage" Version="$(RskVersion)" />
+
+    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="$(IdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="$(IdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Tokens" Version="$(IdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols" Version="$(IdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Logging" Version="$(IdentityModelVersion)" />
+    <PackageVersion Include="Microsoft.IdentityModel.Abstractions" Version="$(IdentityModelVersion)" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="$(IdentityModelVersion)" />
+
+    <!-- CVE-2026-128145 (GHSA-jhxf-6qff-p2jg): IdentityModel 8.25.0 pulls 10.0.2; 10.0.16 is the first patched 10.x. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
+</Project>

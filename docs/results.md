@@ -39,3 +39,63 @@ The check prints the platform facts. Where ML-DSA is supported, it generates, si
 Key and signature sizes match RFC 9964 (ML-DSA-65: public key 1,952 bytes, signature 3,309 bytes. ML-DSA-87: 2,592 and 4,627).
 
 **Phase 0 acceptance: met.** `MLDsa.IsSupported` is true on the container platform that will run the Host, TestSite and TestApi (`-resolute`), and on the Windows development host.
+
+## Phase 1: build RSK (2026-12-18)
+
+### Source
+
+| Item | Value |
+|---|---|
+| PR | RockSolidKnowledge/Open.IdentityServer#195, "feat: Support ML-DSA signing keys (#192)". Open, not merged, no formal review yet. The maintainer agreed the approach in comments and is aiming for 4.0 in January. |
+| Pinned commit | `ebb042a90b70e81f0636cbffd5c0a6f905f080b8` (PR head, unchanged since the brief) |
+| Base | `release/4.0` at `018d989256ef96aeefac47844b45b67bef2b3eed`. The PR is 4 commits on top of the current branch head. |
+| Change | 21 files, +1,661/-14. About 150 lines of production code, the rest tests and docs (`docs/topics/ml_dsa.rst`). |
+| Build review | Done before running. No build, CI or MSBuild file changed (decisions D9). |
+
+Points from the PR, its comments and `ml_dsa.rst` that matter for later phases:
+
+- At the authorize endpoint, ML-DSA ID tokens carry `at_hash`, `c_hash` and `s_hash` computed with SHAKE256 (OpenID draft 00). At the token endpoint they carry none, so .NET code-flow clients work without a custom validator. This matches the brief's decision on code flow with PKCE.
+- `ml_dsa.rst` warns that any `OpenIdConnectProtocolValidator` replacement must keep `RequireStateValidation = false`, or every sign-in fails with `IDX21329`, code flow included.
+- Back-channel logout tokens always use the first registered (default) key. The RSA key must be registered first.
+- `AddSigningCredential` checks that an ML-DSA key's parameter set matches its algorithm at startup. HSM and KMS keys need a custom `ISigningCredentialStore`.
+- Size guidance relevant to Phase 5 test 10: nginx has an 8 KB per-header default, Kestrel 32 KB for all headers. IIS has a 2,048-byte query string limit, which any ML-DSA `id_token_hint` exceeds, so send end-session as a form POST.
+
+### Build and tests
+
+Run by `eng/build-rsk.ps1` in `mcr.microsoft.com/dotnet/sdk:10.0-resolute` (`sha256:a291396c…`), .NET SDK 10.0.x, OpenSSL 3.5.5. Packages were stamped `4.0.0-pqc.1`.
+
+| Suite | Passed | Skipped | Failed |
+|---|---|---|---|
+| Open.IdentityServer.Storage.UnitTests | 33 | 0 | 0 |
+| Open.IdentityServer.UnitTests | 1,738 | 1 | 0 |
+| Open.IdentityServer.IntegrationTests | 412 | 1 | 0 |
+| **Total** | **2,183** | **2** | **0** |
+
+Both skipped tests predate the PR and have nothing to do with ML-DSA: `Authorize_ResourceIndicators_InValid.Invalid_ResourceIndicators_UnauthorisedResource` and `ExtensionGrantClient.Dynamic_lifetime_should_succeed`.
+
+**ML-DSA tests ran.** The PR's tests skip with `Assert.SkipUnless(MLDsa.IsSupported, …)`, which xUnit reports as skipped, not passed. Counted from the `.trx` results, 80 ML-DSA tests ran and passed, with none skipped:
+
+| Class | Tests |
+|---|---|
+| CodeFlowMlDsaTests | 18 |
+| JwkEndpointMlDsaTests | 18 |
+| FrontChannelMlDsaTests | 14 |
+| IdentityServerBuilderExtensionsCryptoMlDsaTests | 24 |
+| CryptoHelperTests (SHAKE256 hash claims) | 3 |
+| DefaultTokenServiceTests (hash claims at the token endpoint) | 2 |
+| IdentityServerOptionsMlDsaTests | 1 |
+
+The PR also changed other tests whose names don't mention ML-DSA, so 80 is a lower bound.
+
+### Packages
+
+| Package | Version | Size |
+|---|---|---|
+| Open.IdentityServer | 4.0.0-pqc.1 | 510 KB |
+| Open.IdentityServer.Storage | 4.0.0-pqc.1 | 90 KB |
+
+**Restore check:** a throwaway net10.0 project under the repository's `nuget.config` and `Directory.Packages.props` restored both packages from `packages/local`. At run time it reported RSK assembly 4.0.0.0 with `SupportedSigningAlgorithms` including `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87`. Every Microsoft.IdentityModel package and System.IdentityModel.Tokens.Jwt resolved to one version, **8.25.0**, even though RSK itself builds against 8.23.0. `Microsoft.Bcl.Cryptography` resolved to 10.0.16 after the CVE pin (decisions D11), and no vulnerable packages remain.
+
+**Phase 1 acceptance: met.** RSK's tests pass, its ML-DSA tests actually run (80, none skipped), and the packages restore from `packages/local`.
+
+Not run: RSK's EntityFramework and AspNetIdentity components (not needed, decisions D8), and RSK's tests on Windows (no .NET 10 SDK on the host, decisions D3).

@@ -2,6 +2,7 @@
 
 A proof of concept: an OpenID Connect identity provider, built on Rock Solid Knowledge's Open.IdentityServer, that signs tokens with ML-DSA (RFC 9964) alongside RS256. It comes with a test website and API that consume those tokens using the standard ASP.NET Core handlers.
 
+- [docs/brief.md](docs/brief.md): the handoff brief this work follows
 - [docs/decisions.md](docs/decisions.md): choices made and why
 - [docs/results.md](docs/results.md): evidence from the test runs
 
@@ -10,11 +11,33 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 | Phase | State |
 |---|---|
 | 0. Environment check | done |
-| 1. Build RSK from PR #195 | not started |
+| 1. Build RSK from PR #195 | done |
 | 2. Classical (RS256) baseline | not started |
 | 3. ML-DSA signing | not started |
 | 4. Test website and API | not started |
 | 5. Automated proof and report | not started |
+
+## Getting started
+
+Needs Git and Docker with the Linux engine. RSK is a submodule pinned to PR #195:
+
+```powershell
+git clone --recurse-submodules <repository url>
+```
+
+In an existing clone, fetch it with:
+
+```powershell
+git submodule update --init
+```
+
+Build, test and pack RSK into `packages/local`. It runs in the `sdk:10.0-resolute` container:
+
+```powershell
+./eng/build-rsk.ps1
+```
+
+The packages are not committed. Rebuild them after a fresh clone or a change to the RSK pin, and bump `RskVersion` in `Directory.Packages.props` when the pin changes.
 
 ## Platform requirement
 
