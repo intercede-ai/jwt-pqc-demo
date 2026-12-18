@@ -13,22 +13,22 @@ public static class Config
         new IdentityResources.Email(),
     ];
 
-    public static IEnumerable<ApiScope> ApiScopes => PocRoutes.All.Select(r => new ApiScope(r.Api, $"Test API ({r.Algorithm})"));
+    public static IEnumerable<ApiScope> ApiScopes(PocRoutes routes) => routes.All.Select(r => new ApiScope(r.Api, $"Test API ({r.Algorithm})"));
 
     // Access tokens follow the resource's AllowedAccessTokenSigningAlgorithms. Each token
     // requests one API only, so resources never need an algorithm in common.
-    public static IEnumerable<ApiResource> ApiResources => PocRoutes.All.Select(r => new ApiResource(r.Api, $"Test API ({r.Algorithm})")
+    public static IEnumerable<ApiResource> ApiResources(PocRoutes routes) => routes.All.Select(r => new ApiResource(r.Api, $"Test API ({r.Algorithm})")
     {
         Scopes = { r.Api },
         AllowedAccessTokenSigningAlgorithms = { r.Algorithm },
     });
 
-    public static IEnumerable<Client> Clients(IConfiguration config)
+    public static IEnumerable<Client> Clients(PocRoutes routes, IConfiguration config)
     {
         var siteBase = config["TestSite:BaseUrl"]?.TrimEnd('/')
             ?? throw new InvalidOperationException("TestSite:BaseUrl is not configured.");
 
-        foreach (var r in PocRoutes.All)
+        foreach (var r in routes.All)
         {
             var secret = config[DevSecrets.ClientSecret(r.ClientId)]
                 ?? throw new InvalidOperationException(

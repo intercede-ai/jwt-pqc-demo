@@ -136,3 +136,54 @@ Observed: RS256 ID tokens from the token endpoint carry `at_hash` and `s_hash`. 
 Not yet tested: the consent page (`RequireConsent` is off, decisions D14), using the refresh token, back-channel logout, and running the full flow outside containers. The Host alone was smoke-tested on Windows, where its discovery and JWKS endpoints worked.
 
 Package consistency (`dotnet list package --include-transitive`): the Host, TestSite and TestApi all resolve every Microsoft.IdentityModel package, and System.IdentityModel.Tokens.Jwt, to **8.25.0**, and `Microsoft.Bcl.Cryptography` to 10.0.16. `dotnet list package --vulnerable` reports nothing for any project.
+
+## Phase 3: ML-DSA signing (2026-12-18)
+
+### JWKS
+
+From `http://localhost:5001/.well-known/openid-configuration/jwks` (containers):
+
+| kty | alg | kid | Public key | x5c | Members |
+|---|---|---|---|---|---|
+| RSA | RS256 | `728C3115…RS256` | 2048-bit modulus | 1 certificate | kty, use, kid, x5t, e, n, x5c, alg |
+| AKP | ML-DSA-65 | `mldsa65-poc-1` | `pub` decodes to **1,952 bytes** | none | kty, use, kid, alg, pub |
+| AKP | ML-DSA-87 | `mldsa87-poc-1` | `pub` decodes to **2,592 bytes** | none | kty, use, kid, alg, pub |
+
+No private members (`priv`, `d`) are published. The JWKS is 7,771 bytes. Discovery lists `id_token_signing_alg_values_supported` as RS256, ML-DSA-65 and ML-DSA-87. `request_object_signing_alg_values_supported` stays RS, PS and ES only, as the PR intends.
+
+### Sign-in, API call and sign-out per route
+
+Containers (`aspnet:10.0-resolute`, OpenSSL 3.5.5), built-in browser, test user `alice`. For every route, sign-out was followed by a sign-in or protected page that showed the IdP's login form, which proves the IdP session had ended.
+
+| Route | ID token alg / kid | Access token alg | API validated | Sign out |
+|---|---|---|---|---|
+| web-rs256 → api-rs256 | RS256 / `728C3115…RS256` | RS256 | RS256 | pass |
+| web-mldsa65 → api-mldsa65 | ML-DSA-65 / `mldsa65-poc-1` | ML-DSA-65 | ML-DSA-65 | pass |
+| web-mldsa87 → api-mldsa87 | ML-DSA-87 / `mldsa87-poc-1` | ML-DSA-87 | ML-DSA-87 | pass |
+
+The same three routes also passed with all three apps running on the Windows 11 host (build 26200, CNG), during the sign-out investigation (decisions D18).
+
+ML-DSA ID tokens from the token endpoint carry no `at_hash` or `s_hash`, while RS256 ID tokens carry both. This matches PR #195, and the standard `AddOpenIdConnect` handler on IdentityModel 8.25.0 accepted them with no custom validator. **ML-DSA-87 works in the Microsoft handlers.** That was untested before (brief, section 3).
+
+### Sizes (tokens stored in the cookie, `SaveTokens = true`)
+
+| | RS256 | ML-DSA-65 | ML-DSA-87 |
+|---|---|---|---|
+| ID token | 1,036 chars | 4,932 chars | 6,690 chars |
+| Access token | 955 chars | 4,948 chars | 6,706 chars |
+| Signature (base64url) | 342 chars | 4,412 chars | 6,170 chars |
+| Authentication cookie | 4,375 B (2 chunks) | 14,864 B (4 chunks) | 19,576 B (5 chunks) |
+| Whole `Cookie` header | 5,617 B | 16,110 B | 20,824 B |
+| API validation, warm | 0.76 ms | 0.85 ms | 0.43–0.69 ms |
+
+Single measurements, so they show the order of magnitude only. The Compare page (Phase 4) will measure properly.
+
+Cookies are scoped by host, not port, so the TestSite's 20 KB cookie is also sent to the IdP on port 5001. That header size counts against Kestrel's 32 KB total and would exceed nginx's default 8 KB per header line. Phase 4's server-side ticket store removes it. Phase 5, test 10, measures proxy limits.
+
+### Bug found: form-post sign-out skipped the IdP
+
+See decisions D18. Without the fix, ML-DSA sign-out looked successful but left the IdP session alive. Fixed and re-verified on every route.
+
+**Phase 3 acceptance: met.** The JWKS has one RSA key with `x5c` and two AKP keys with the right `alg` and `pub` sizes. Each client receives an ID token signed with its configured algorithm, and its API accepts the matching access token.
+
+Not yet tested: the `Pqc:EnableMlDsa=false` switch and the startup failure on a platform without ML-DSA (Phase 5, test 8), refresh tokens per algorithm (test 5), and an RS256 token presented to an ML-DSA API or the reverse (test 4).

@@ -1,4 +1,5 @@
 @page
+@inject PocRoutes Routes
 @{
     ViewData["Title"] = "Post-quantum token signing test site";
     var platform = PlatformStatus.Current;
@@ -7,7 +8,7 @@
 
 <h2>Sign in</h2>
 <ul class="actions">
-@foreach (var route in PocRoutes.All)
+@foreach (var route in Routes.All)
 {
     <li><a class="button" href="/signin/@route.Suffix">Sign in with @route.Label</a></li>
 }
@@ -20,4 +21,5 @@
     <dt>Operating system</dt><dd>@platform.OperatingSystem</dd>
     <dt>Runtime</dt><dd>@platform.Runtime</dd>
     <dt>OpenSSL</dt><dd>@(platform.OpenSsl ?? "not used on this platform")</dd>
+    <dt>ML-DSA routes</dt><dd>@(Routes.MlDsaEnabled ? "Enabled" : "Disabled by configuration (Pqc:EnableMlDsa=false)")</dd>
 </dl>

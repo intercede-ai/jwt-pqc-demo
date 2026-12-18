@@ -6,7 +6,7 @@ using PqcIdp.Shared;
 
 namespace PqcIdp.TestSite.Pages;
 
-public class ApiModel(IHttpClientFactory httpClientFactory) : PageModel
+public class ApiModel(IHttpClientFactory httpClientFactory, PocRoutes routes) : PageModel
 {
     public PocRoute? Route { get; private set; }
     public int? ApiStatus { get; private set; }
@@ -16,7 +16,7 @@ public class ApiModel(IHttpClientFactory httpClientFactory) : PageModel
     public async Task OnGetAsync()
     {
         var auth = await HttpContext.AuthenticateAsync();
-        Route = PocRoutes.All.FirstOrDefault(r => r.Scheme == auth.Properties?.Items[".AuthScheme"]);
+        Route = routes.ForScheme(auth.Properties?.Items[".AuthScheme"]);
         var accessToken = auth.Properties?.GetTokenValue("access_token");
         if (Route is null || accessToken is null)
         {

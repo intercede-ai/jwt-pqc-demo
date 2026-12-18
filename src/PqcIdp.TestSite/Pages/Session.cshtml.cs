@@ -4,7 +4,7 @@ using PqcIdp.Shared;
 
 namespace PqcIdp.TestSite.Pages;
 
-public class SessionModel : PageModel
+public class SessionModel(PocRoutes routes) : PageModel
 {
     public PocRoute? Route { get; private set; }
     public TokenInfo? IdToken { get; private set; }
@@ -18,7 +18,7 @@ public class SessionModel : PageModel
     {
         var result = await HttpContext.AuthenticateAsync();
         var scheme = result.Properties?.Items[".AuthScheme"];
-        Route = PocRoutes.All.FirstOrDefault(r => r.Scheme == scheme);
+        Route = routes.ForScheme(scheme);
 
         IdToken = TokenInfo.From("ID token", result.Properties?.GetTokenValue("id_token"));
         AccessToken = TokenInfo.From("Access token", result.Properties?.GetTokenValue("access_token"));

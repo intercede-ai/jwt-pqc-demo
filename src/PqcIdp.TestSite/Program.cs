@@ -8,10 +8,13 @@ using PqcIdp.Shared;
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets(DevSecrets.UserSecretsId);
 
+var routes = new PocRoutes(builder.Configuration);
+builder.Services.AddSingleton(routes);
+
 using (var bootLog = LoggerFactory.Create(b => b.AddConsole()))
 {
     PlatformStatus.CheckAtStartup(bootLog.CreateLogger("PqcIdp.TestSite"), "TestSite",
-        mlDsaConfigured: PocRoutes.All.Any(r => r.IsMlDsa));
+        mlDsaConfigured: routes.MlDsaEnabled);
 }
 
 var authority = builder.Configuration["Idp:Authority"]?.TrimEnd('/')
@@ -22,7 +25,7 @@ var auth = builder.Services
     .AddAuthentication(o =>
     {
         o.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        o.DefaultChallengeScheme = PocRoutes.All[0].Scheme;
+        o.DefaultChallengeScheme = routes.All[0].Scheme;
     })
     .AddCookie(o =>
     {
@@ -31,7 +34,7 @@ var auth = builder.Services
     });
 
 // One OpenID Connect scheme per client, each with its own callback paths (brief, Phase 4).
-foreach (var route in PocRoutes.All)
+foreach (var route in routes.All)
 {
     auth.AddOpenIdConnect(route.Scheme, route.Label, o =>
     {
@@ -45,6 +48,12 @@ foreach (var route in PocRoutes.All)
         // Authorization code flow with PKCE (brief, decision 3).
         o.ResponseType = "code";
         o.UsePkce = true;
+
+        // Send the authorize and end-session requests as auto-submitted form POSTs rather than
+        // URLs: the end-session request carries the ID token as id_token_hint, and an ML-DSA
+        // ID token (about 5-7 KB) is too long for a query string (IIS: 2,048 bytes by default;
+        // Kestrel request line: 8 KB). RSK accepts POST at both endpoints (decisions D18).
+        o.AuthenticationMethod = OpenIdConnectRedirectBehavior.FormPost;
 
         o.CallbackPath = route.CallbackPath;
         o.SignedOutCallbackPath = route.SignedOutCallbackPath;
@@ -98,7 +107,7 @@ app.UseAuthorization();
 
 // Sign in through one route's client.
 app.MapGet("/signin/{suffix}", (string suffix) =>
-    PocRoutes.Find(suffix) is { } route
+    routes.Find(suffix) is { } route
         ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/Session" }, [route.Scheme])
         : Results.NotFound());
 
@@ -110,10 +119,17 @@ app.MapPost("/signout", async (HttpContext http, Microsoft.AspNetCore.Antiforger
 
     var result = await http.AuthenticateAsync();
     var scheme = result.Properties?.Items[".AuthScheme"];
-    var properties = new AuthenticationProperties { RedirectUri = "/SignedOut" };
+
+    // Sign out of the cookie WITHOUT a RedirectUri. Given one, the cookie handler sets a 302 to
+    // it; the OIDC handler's GET redirect used to overwrite that, but its form-post response
+    // only writes a body, so the browser would follow the 302 and never reach the IdP's
+    // end-session endpoint (found in Phase 3; decisions D18). The OIDC handler still reads
+    // the ID token for id_token_hint from the request's cookie.
+    await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+
     return scheme is null
-        ? Results.SignOut(properties, [CookieAuthenticationDefaults.AuthenticationScheme])
-        : Results.SignOut(properties, [CookieAuthenticationDefaults.AuthenticationScheme, scheme]);
+        ? Results.Redirect("/SignedOut")
+        : Results.SignOut(new AuthenticationProperties { RedirectUri = "/SignedOut" }, [scheme]);
 }).RequireAuthorization();
 
 app.MapRazorPages();

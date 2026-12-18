@@ -6,9 +6,11 @@ using PqcIdp.Shared;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var routes = new PocRoutes(builder.Configuration);
+
 using (var bootLog = LoggerFactory.Create(b => b.AddConsole()))
 {
-    PlatformStatus.CheckAtStartup(bootLog.CreateLogger("PqcIdp.TestApi"), "TestApi", mlDsaConfigured: false);
+    PlatformStatus.CheckAtStartup(bootLog.CreateLogger("PqcIdp.TestApi"), "TestApi", mlDsaConfigured: routes.MlDsaEnabled);
 }
 
 var authority = builder.Configuration["Idp:Authority"]?.TrimEnd('/')
@@ -17,7 +19,7 @@ var requireHttps = builder.Configuration.GetValue("Idp:RequireHttpsMetadata", tr
 
 // One JWT bearer scheme per API, each accepting exactly one algorithm (brief, Phase 4):
 // a token signed with another published key is rejected even if its signature is valid.
-var apis = PocRoutes.All.Select(r => (Api: r.Api, Algorithm: r.Algorithm)).ToArray();
+var apis = routes.All.Select(r => (Api: r.Api, Algorithm: r.Algorithm)).ToArray();
 
 var auth = builder.Services.AddAuthentication();
 foreach (var (api, algorithm) in apis)

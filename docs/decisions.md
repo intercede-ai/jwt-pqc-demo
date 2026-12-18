@@ -121,3 +121,27 @@ The consent page is included, but `Host:RequireConsent` defaults to false, so th
 ## D16. Data protection keys are in memory in the containers (Phase 2, 2026-12-18)
 
 Each container keeps its ASP.NET Core data protection keys in memory, so recreating a container makes existing cookies and antiforgery tokens unreadable. The Phase 2 logs show this once per app (`AntiforgeryValidationException: ... key ... was not found in the key ring`) after the containers were recreated. ASP.NET Core issues fresh ones and the flow carries on. This is acceptable for a POC. Persist the keys to a volume if it becomes a nuisance, and to shared storage when deploying.
+
+## D17. ML-DSA keys: 32-byte seeds from the KeyTool, registered after RSA (Phase 3, 2026-12-18)
+
+`KeyTool init` now also creates an ML-DSA-65 and an ML-DSA-87 key with `MLDsa.GenerateKey` and stores only the 32-byte private seed (`ExportMLDsaPrivateSeed`), under `SigningKeys:ML-DSA-65:Seed` and `SigningKeys:ML-DSA-87:Seed`, with key ids `mldsa65-poc-1` and `mldsa87-poc-1`. It zeroes its copy of the seed after encoding, and prints only the parameter set, the seed and public key sizes, and the key id. The seed APIs are not experimental in .NET 10, so no SYSLIB5006 suppression is needed. The KeyTool refuses to run where `MLDsa.IsSupported` is false.
+
+The Host restores each key with `MLDsa.ImportMLDsaPrivateSeed`, wraps it in `MlDsaSecurityKey { KeyId = … }` and calls `AddSigningCredential(key, "ML-DSA-65")` (and the same for 87) after the RSA certificate, as in the brief. RS256 therefore stays the default. The Host logs the registered keys at startup.
+
+## D18. Form-post redirects, and the sign-out bug they exposed (Phase 3, 2026-12-18)
+
+The TestSite's OIDC schemes use `AuthenticationMethod = FormPost`. The end-session request carries the ID token as `id_token_hint`. An ML-DSA ID token is about 4,900 (65) or 6,700 (87) characters, too long for IIS's default 2,048-byte query string and close to Kestrel's 8 KB request line. RSK accepts POST at the authorize and end-session endpoints, as `ml_dsa.rst` recommends.
+
+The authorize leg is not affected in practice. ASP.NET Core 9 and later uses pushed authorization requests automatically when discovery advertises them, and RSK does. So the TestSite pushes its authorize parameters to `/connect/par` on the back channel, and the browser only carries a short `request_uri`.
+
+**Bug found and fixed.** With `FormPost`, sign-out silently stopped reaching the IdP. The TestSite signed out locally and showed "Signed out", but the IdP session stayed alive, so the next sign-in skipped the login form. The logs had no `EndSessionEndpoint` call. The cause is how the `/signout` endpoint signed out: `SignOut(new AuthenticationProperties { RedirectUri = "/SignedOut" }, cookie, oidc)`.
+
+- Given a `RedirectUri`, the cookie handler sets a 302 to it.
+- With GET redirects (Phase 2), the OIDC handler then replaced that `Location` with the end-session URL, which hid the problem.
+- With `FormPost`, the OIDC handler only writes an auto-submitting form into the body. The 302 stayed, so the browser followed it to `/SignedOut` and never posted the form.
+
+The fix: sign out of the cookie scheme with no properties, then sign out of the OIDC scheme alone with the `RedirectUri`. The OIDC handler still reads the ID token for `id_token_hint` from the request's cookie. After the fix, every sign-out POSTs to `/connect/endsession`, and the next sign-in shows the login form. This is worth knowing for MyID's own relying parties: any app that moves to `FormPost` for large ML-DSA tokens can break single sign-out without any visible error.
+
+## D19. Routes come from configuration, with an ML-DSA switch (Phase 3, 2026-12-18)
+
+`PocRoutes` is now built from configuration and registered in DI, so the Host, TestSite and TestApi build their clients, APIs and schemes from the same list. `Pqc:EnableMlDsa=false` (default true) drops the two ML-DSA routes and the ML-DSA key registration, leaving RS256 only. That is the configuration for a platform without ML-DSA (Phase 5, test 8). The startup platform check uses the same switch, so an app with ML-DSA enabled on such a platform stops with the clear message from `PlatformStatus`. The TestSite's home page shows whether the ML-DSA routes are enabled.
