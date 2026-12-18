@@ -41,12 +41,26 @@ var identityServer = builder.Services
     .AddInMemoryApiScopes(Config.ApiScopes(routes))
     .AddInMemoryApiResources(Config.ApiResources(routes))
     .AddInMemoryClients(Config.Clients(routes, builder.Configuration).ToList())
-    .AddTestUsers(TestUsers.Users)
+    .AddTestUsers(Config.Users)
     // Registered first, so RS256 stays the default for every client and API that names no
     // algorithm, and for back-channel logout tokens (brief, decision 4; PR #195).
     .AddSigningCredential(rsaCertificate);
 
+// RSA-3072 under RS384 for the rs3072 route (brief addendum). A separate algorithm name,
+// because RSK picks a signing key by algorithm only, so a second RS256 key could never be used.
+X509Certificate2 rsa3072Certificate = null;
+if (routes.All.Any(r => r.Algorithm == PocRoutes.RS384))
+{
+    var pfx3072 = builder.Configuration[DevSecrets.Rsa3072SigningPfx]
+        ?? throw new InvalidOperationException(
+            "No RSA-3072 signing certificate. Run: dotnet run --project src/PqcIdp.KeyTool -- init");
+    rsa3072Certificate = X509CertificateLoader.LoadPkcs12(
+        Convert.FromBase64String(pfx3072), password: null, X509KeyStorageFlags.EphemeralKeySet);
+    identityServer.AddSigningCredential(rsa3072Certificate, PocRoutes.RS384);
+}
+
 // ML-DSA keys after the RSA key (brief, Phase 3), restored from the KeyTool's 32-byte seeds.
+var validationOnlyKeys = new List<string>();
 foreach (var route in routes.All.Where(r => r.IsMlDsa))
 {
     var seedBase64 = builder.Configuration[DevSecrets.MlDsaSeed(route.Algorithm)]
@@ -66,6 +80,22 @@ foreach (var route in routes.All.Where(r => r.IsMlDsa))
     {
         CryptographicOperations.ZeroMemory(seed);
     }
+
+    // After a rotation (KeyTool rotate), keep publishing the previous public key until it is
+    // withdrawn, so tokens it signed still validate until they expire (brief, Phase 5 test 6).
+    if (builder.Configuration[DevSecrets.MlDsaPreviousPub(route.Algorithm)] is { } previousPub)
+    {
+        var previousKeyId = builder.Configuration[DevSecrets.MlDsaPreviousKeyId(route.Algorithm)]
+            ?? throw new InvalidOperationException($"The previous {route.Algorithm} key has no key id.");
+        var previous = new MlDsaSecurityKey(
+            MLDsa.ImportMLDsaPublicKey(route.MlDsaParameterSet!, Convert.FromBase64String(previousPub))) { KeyId = previousKeyId };
+        identityServer.AddValidationKey(new Open.IdentityServer.Models.SecurityKeyInfo
+        {
+            Key = previous,
+            SigningAlgorithm = route.Algorithm,
+        });
+        validationOnlyKeys.Add($"{route.Algorithm} ({previousKeyId}, validation only)");
+    }
 }
 
 // Mark every cookie Secure. Browsers accept Secure cookies from http://localhost, which is
@@ -74,9 +104,11 @@ builder.Services.Configure<CookiePolicyOptions>(o => o.Secure = CookieSecurePoli
 
 var app = builder.Build();
 
-app.Logger.LogInformation("Signing keys: RS256 (default, certificate {Thumbprint}){MlDsa}",
+app.Logger.LogInformation("Signing keys: RS256 (default, certificate {Thumbprint}){Rsa3072}{MlDsa}{Validation}",
     rsaCertificate.Thumbprint,
-    string.Concat(routes.All.Where(r => r.IsMlDsa).Select(r => $", {r.Algorithm} ({builder.Configuration[DevSecrets.MlDsaKeyId(r.Algorithm)]})")));
+    rsa3072Certificate is null ? "" : $", RS384 (RSA-3072 certificate {rsa3072Certificate.Thumbprint})",
+    string.Concat(routes.All.Where(r => r.IsMlDsa).Select(r => $", {r.Algorithm} ({builder.Configuration[DevSecrets.MlDsaKeyId(r.Algorithm)]})")),
+    string.Concat(validationOnlyKeys.Select(k => $"; also published: {k}")));
 
 if (app.Environment.IsDevelopment())
 {

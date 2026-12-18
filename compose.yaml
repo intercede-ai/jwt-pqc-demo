@@ -9,7 +9,28 @@
 # All three apps share the "net" service's network namespace, so http://localhost:500x
 # means the same thing to the browser and to the apps. That keeps one issuer URL for both
 # the front channel and the back channel without DNS or certificates (decisions D12).
+#
+# Everything below is parameterised so the integration tests can run their own stacks
+# next to this one (tests/PqcIdp.IntegrationTests; decisions D24). The defaults are the
+# developer stack above:
+#   PQCIDP_IDP_PORT / _SITE_PORT / _API_PORT   5001 / 5002 / 5003 (same inside and outside)
+#   PQCIDP_PROXY_API_PORT / _PROXY_SITE_PORT   5004 / 5005, nginx defaults, only with --profile proxy
+#   PQCIDP_TUNED_PROXY_API_PORT / _SITE_PORT    5006 / 5007, nginx with 16 KB header buffers
+#   PQCIDP_SECRETS_DIR                         the KeyTool's user-secrets folder
+#   PQCIDP_TAG, PQCIDP_RUNTIME_IMAGE           image tag and base runtime image
+#   PQCIDP_ENABLE_MLDSA                        false = RS256 only (decisions D19)
 name: pqcidp
+
+x-secrets: &secrets
+  # Test keys and secrets from the KeyTool, read-only (never baked into the image).
+  - ${PQCIDP_SECRETS_DIR:-${APPDATA}/Microsoft/UserSecrets/pqcidp-dev}:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+
+x-urls: &urls
+  ASPNETCORE_ENVIRONMENT: Development
+  Idp__Authority: http://localhost:${PQCIDP_IDP_PORT:-5001}
+  TestSite__BaseUrl: http://localhost:${PQCIDP_SITE_PORT:-5002}
+  Api__BaseUrl: http://localhost:${PQCIDP_API_PORT:-5003}
+  Pqc__EnableMlDsa: ${PQCIDP_ENABLE_MLDSA:-true}
 
 services:
   net:
@@ -17,40 +38,67 @@ services:
     command: ["sleep", "infinity"]
     init: true
     ports:
-      - "127.0.0.1:5001:5001"   # IdP
-      - "127.0.0.1:5002:5002"   # TestSite
-      - "127.0.0.1:5003:5003"   # TestApi
+      - "127.0.0.1:${PQCIDP_IDP_PORT:-5001}:${PQCIDP_IDP_PORT:-5001}"                 # IdP
+      - "127.0.0.1:${PQCIDP_SITE_PORT:-5002}:${PQCIDP_SITE_PORT:-5002}"               # TestSite
+      - "127.0.0.1:${PQCIDP_API_PORT:-5003}:${PQCIDP_API_PORT:-5003}"                 # TestApi
+      - "127.0.0.1:${PQCIDP_PROXY_API_PORT:-5004}:${PQCIDP_PROXY_API_PORT:-5004}"     # nginx -> TestApi
+      - "127.0.0.1:${PQCIDP_PROXY_SITE_PORT:-5005}:${PQCIDP_PROXY_SITE_PORT:-5005}"   # nginx -> TestSite
+      - "127.0.0.1:${PQCIDP_TUNED_PROXY_API_PORT:-5006}:${PQCIDP_TUNED_PROXY_API_PORT:-5006}"     # nginx, 16 KB headers -> TestApi
+      - "127.0.0.1:${PQCIDP_TUNED_PROXY_SITE_PORT:-5007}:${PQCIDP_TUNED_PROXY_SITE_PORT:-5007}"   # nginx, 16 KB headers -> TestSite
 
   idp:
-    build: { context: ., dockerfile: eng/Dockerfile, args: { PROJECT: PqcIdp.Host } }
-    image: pqcidp-host:local
+    build:
+      context: .
+      dockerfile: eng/Dockerfile
+      args: { PROJECT: PqcIdp.Host, RUNTIME_IMAGE: "${PQCIDP_RUNTIME_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0-resolute}" }
+    image: pqcidp-host:${PQCIDP_TAG:-local}
     network_mode: "service:net"
     depends_on: [net]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_HTTP_PORTS: "5001"
-    volumes:
-      # Test keys and secrets from the KeyTool, read-only (never baked into the image).
-      - ${APPDATA}/Microsoft/UserSecrets/pqcidp-dev:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+      <<: *urls
+      ASPNETCORE_HTTP_PORTS: "${PQCIDP_IDP_PORT:-5001}"
+    volumes: *secrets
 
   site:
-    build: { context: ., dockerfile: eng/Dockerfile, args: { PROJECT: PqcIdp.TestSite } }
-    image: pqcidp-testsite:local
+    build:
+      context: .
+      dockerfile: eng/Dockerfile
+      args: { PROJECT: PqcIdp.TestSite, RUNTIME_IMAGE: "${PQCIDP_RUNTIME_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0-resolute}" }
+    image: pqcidp-testsite:${PQCIDP_TAG:-local}
     network_mode: "service:net"
     depends_on: [net, idp]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_HTTP_PORTS: "5002"
+      <<: *urls
+      ASPNETCORE_HTTP_PORTS: "${PQCIDP_SITE_PORT:-5002}"
       # false keeps tokens in the sign-in cookie, to show the cookie size problem (decisions D20).
       TestSite__ServerSideSessions: ${PQCIDP_SERVER_SIDE_SESSIONS:-true}
-    volumes:
-      - ${APPDATA}/Microsoft/UserSecrets/pqcidp-dev:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+    volumes: *secrets
 
   api:
-    build: { context: ., dockerfile: eng/Dockerfile, args: { PROJECT: PqcIdp.TestApi } }
-    image: pqcidp-testapi:local
+    build:
+      context: .
+      dockerfile: eng/Dockerfile
+      args: { PROJECT: PqcIdp.TestApi, RUNTIME_IMAGE: "${PQCIDP_RUNTIME_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0-resolute}" }
+    image: pqcidp-testapi:${PQCIDP_TAG:-local}
     network_mode: "service:net"
     depends_on: [net, idp]
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ASPNETCORE_HTTP_PORTS: "5003"
+      <<: *urls
+      ASPNETCORE_HTTP_PORTS: "${PQCIDP_API_PORT:-5003}"
+      Idp__JwksRefreshIntervalSeconds: "${PQCIDP_JWKS_REFRESH_SECONDS:-300}"
+
+  # A reverse proxy with nginx's default header limits, for Phase 5 test 10.
+  proxy:
+    profiles: [proxy]
+    image: nginx:stable-alpine
+    network_mode: "service:net"
+    depends_on: [net, site, api]
+    environment:
+      PQCIDP_API_PORT: "${PQCIDP_API_PORT:-5003}"
+      PQCIDP_SITE_PORT: "${PQCIDP_SITE_PORT:-5002}"
+      PQCIDP_PROXY_API_PORT: "${PQCIDP_PROXY_API_PORT:-5004}"
+      PQCIDP_PROXY_SITE_PORT: "${PQCIDP_PROXY_SITE_PORT:-5005}"
+      PQCIDP_TUNED_PROXY_API_PORT: "${PQCIDP_TUNED_PROXY_API_PORT:-5006}"
+      PQCIDP_TUNED_PROXY_SITE_PORT: "${PQCIDP_TUNED_PROXY_SITE_PORT:-5007}"
+    volumes:
+      - ./eng/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro

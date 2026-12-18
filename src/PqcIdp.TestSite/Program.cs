@@ -48,6 +48,7 @@ if (serverSideSessions)
     builder.Services.AddSingleton<IPostConfigureOptions<CookieAuthenticationOptions>, TicketStoreSetup>();
 }
 builder.Services.AddScoped<Measurer>();
+builder.Services.AddScoped<BackChannelLogout>();
 
 // One OpenID Connect scheme per client, each with its own callback paths (brief, Phase 4).
 foreach (var route in routes.All)
@@ -169,6 +170,15 @@ app.MapPost("/signout", async (HttpContext http, Microsoft.AspNetCore.Antiforger
         ? Results.Redirect("/SignedOut")
         : Results.SignOut(new AuthenticationProperties { RedirectUri = "/SignedOut" }, [scheme]);
 }).RequireAuthorization();
+
+// OpenID Connect Back-Channel Logout receiver (brief, Phase 5 test 9). Called by the IdP, not a browser.
+app.MapPost("/backchannel-logout", (HttpContext http, BackChannelLogout handler) => handler.HandleAsync(http))
+    .DisableAntiforgery();
+
+// The last back-channel logout, for the integration tests: algorithm, key id, audience, sid
+// and outcome only; never the token.
+app.MapGet("/diagnostics/backchannel-logout", () =>
+    BackChannelLogout.Last is { } last ? Results.Ok(last) : Results.NotFound());
 
 app.MapRazorPages();
 app.Run();

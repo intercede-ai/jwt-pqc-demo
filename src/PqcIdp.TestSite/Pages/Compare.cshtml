@@ -17,13 +17,13 @@
 
 <div class="table-scroll" role="region" aria-labelledby="compare-caption" tabindex="0">
 <table class="compare">
-    <caption id="compare-caption">RS256, ML-DSA-65 and ML-DSA-87 side by side</caption>
+    <caption id="compare-caption">Every signing algorithm side by side</caption>
     <thead>
         <tr>
             <th scope="col">Item</th>
             @foreach (var r in routes)
             {
-                <th scope="col">@r.Algorithm</th>
+                <th scope="col">@(r.Algorithm switch { PocRoutes.RS256 => "RS256 (RSA-2048)", PocRoutes.RS384 => "RS384 (RSA-3072)", _ => r.Algorithm })</th>
             }
         </tr>
     </thead>

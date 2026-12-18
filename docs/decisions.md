@@ -185,3 +185,59 @@ Not done: a screen reader pass, an automated axe scan (it would need a third-par
 ## D23. The IdP exposes `/platform` (Phase 4, 2026-12-18)
 
 The TestSite's home page shows ML-DSA support for all three apps. The TestApi already reported its platform at `/`. The Host gained an anonymous `/platform` endpoint returning the same facts: OS, runtime, OpenSSL version, `MLDsa.IsSupported`, and whether the ML-DSA routes are enabled. It returns no keys and no configuration values.
+
+## D24. How the Phase 5 tests run (Phase 5, 2026-12-18)
+
+`tests/PqcIdp.IntegrationTests` (xUnit v3) is black-box: every test runs against real containers built from this repository's own `compose.yaml` and `eng/Dockerfile`, the same way developers run the apps. The compose file is now parameterised by ports, secrets folder, image tag and base image, and the ML-DSA switch. Each test fixture starts its own stack on its own ports:
+
+| Stack | Ports | Image base | Used by |
+|---|---|---|---|
+| `pqcidp-test-main` | 6001–6005 (with nginx) | `aspnet:10.0-resolute` | tests 1–5, 7, 9, 10 |
+| `pqcidp-test-rotation` | 6101–6103 | `aspnet:10.0-resolute` | test 6 (restarts the IdP and API) |
+| `pqcidp-test-noml` | 6201–6203 | `aspnet:10.0` (OpenSSL 3.0), RS256 only | test 8 |
+
+Each stack gets **its own throwaway keys**: the KeyTool (new `--store` option) writes a temporary `secrets.json`, which is mounted read-only into that stack and deleted afterwards. The developer stack and the developer's user secrets are never touched. Stacks are removed at the end. Set `PQCIDP_KEEP_STACKS=1` to keep them for inspection.
+
+The tests drive the apps over HTTP with a small browser emulator (`Infrastructure/Browser.cs`). It follows redirects, submits the auto-posting forms that ASP.NET Core and RSK emit, fills RSK's login form, and follows the logged-out page's redirect link and sign-out iframe. It keeps cookies keyed by host, as browsers do for `localhost`. .NET's `CookieContainer` will not send `Secure` cookies over plain HTTP, so it cannot be used. Raw tokens for tests 2–6 come from the same code flow with PKCE and client secret, with the redirect back to the TestSite intercepted to take the code.
+
+Tokens that are correctly signed but wrong in exactly one way are minted with the stack's own test keys using Microsoft.IdentityModel: wrong issuer, wrong audience, expired, or another published algorithm. No hand-made cryptography (brief, section 6).
+
+Measurements go to `artifacts/phase5/measurements.jsonl` (sizes, statuses and error descriptions, never tokens), and a `.trx` file goes to `artifacts/phase5`.
+
+## D25. Key rotation support, and the JWKS refresh interval (Phase 5, 2026-12-18)
+
+- `KeyTool rotate ML-DSA-65` creates a new signing key with key id `…-N+1`. It keeps only the old key's **public** key, as `SigningKeys:ML-DSA-65:Previous:Pub` and `…:KeyId`; the old private seed is replaced. The Host publishes that public key as a validation-only key (`AddValidationKey`). `KeyTool withdraw ML-DSA-65` removes it.
+- The JWT bearer handler re-fetches the JWKS for an unknown `kid` at most once per `RefreshInterval`, which is 5 minutes by default in IdentityModel. It refreshes automatically every 12 hours by default, with a 5-minute minimum. So:
+  1. **Publish a new key before signing with it.** Otherwise APIs reject tokens signed with the new key for up to 5 minutes. The KeyTool's `rotate` switches signing immediately, which is fine for a test but not a production procedure. A production rotation needs a "publish next key" step first.
+  2. **Withdrawing a key takes effect only when each API's cache refreshes** (up to 12 hours by default). Test 6 shows an old-key token still accepted after withdrawal until the API's cache refreshed.
+- The TestApi's `RefreshInterval` is configurable (`Idp:JwksRefreshIntervalSeconds`, default 300). The rotation stack sets it to 1 second so the test does not wait 5 minutes. Test 6 refreshes the API's cache by restarting the API.
+
+## D26. Test users and claims for size testing (Phase 5, 2026-12-18)
+
+A third test user, `carol`, carries a claim set sized like an enterprise user: 8 roles and 25 group object ids, as an Entra-backed directory would emit them, plus department and employee id. The group ids are deterministic GUIDs, so sizes repeat between runs. The API resources now list `role`, `groups`, `department` and `employee_id` as user claims, so these go into access tokens. `alice` and `bob` have none of them, so their token sizes are unchanged from Phases 2–4.
+
+## D27. Back-channel logout in the TestSite (Phase 5, 2026-12-18)
+
+The clients now register `BackChannelLogoutUri` (`/backchannel-logout` on the TestSite), with `BackChannelLogoutSessionRequired`.
+
+The TestSite validates the logout token with these checks:
+- the IdP's published keys, the issuer, the audience (any of its client ids) and lifetime;
+- **RS256 only**, because RSK signs logout tokens with its default key whatever the client's algorithm (PR #195);
+- the back-channel logout `events` claim must be present, a `nonce` must be absent, and a `sid` must be present.
+
+It then ends every server-side session with that `sid`. The ticket store now keeps a `sid` index for this. In tokens-in-cookie mode there is nothing server-side to end, which the endpoint records.
+
+`/diagnostics/backchannel-logout` returns the last logout's algorithm, key id, audience, `sid` and outcome, never the token, for test 9.
+
+## D28. The legacy client for test 7 (Phase 5, 2026-12-18)
+
+`tests/PqcIdp.LegacyApi` is a minimal JWT bearer API with only `Microsoft.AspNetCore.Authentication.JwtBearer` 10.0.16 referenced, and central package management and transitive pinning switched off. It therefore gets what an existing customer app gets by default: Microsoft.IdentityModel **8.19.2**. That also brings the vulnerable `Microsoft.Bcl.Cryptography` 10.0.2 (D11), which is left as is on purpose. The test runs it on the host, against the main test stack.
+
+## D29. RSA-3072 as a fourth route, under RS384 (Phase 5, 2026-12-18)
+
+James added an RSA-3072 JWT test to the brief during Phase 5 (brief, addendum). RSK selects a signing key by algorithm name only: `DefaultKeyMaterialService.cs:68` takes the first credential whose algorithm the client or API allows. So a 3072-bit key registered as a second RS256 key would never be used. James chose a fourth route under a different algorithm name:
+
+- `web-rs3072` → `api-rs3072`, signed with a **3072-bit RSA key using RS384** (RSASSA-PKCS1-v1_5 with SHA-384). The hash differs from RS256, which has little effect on size or speed. The signature length is set by the key size: 384 bytes, against 256 for RSA-2048.
+- The key comes from an X.509 certificate (`SigningKeys:Rsa3072:Pfx`, created by `KeyTool init`), like the RS256 key, so its JWKS entry carries `x5c`. It is registered after the RS256 certificate, so RS256 stays the default.
+- It is a classical route: it stays enabled when `Pqc:EnableMlDsa=false`.
+- The Compare page, the Home page buttons, the TestApi schemes and tests 1–5, 8 and 10 all pick it up from the shared route list. Test 4's cross-algorithm matrix is now 4×4.

@@ -238,3 +238,126 @@ In cookie mode, sign-in, the API call and sign-out still worked with ML-DSA-65. 
 **Phase 4 acceptance: met.** All three routes complete sign-in, an API call and sign-out in a current browser (Chromium).
 
 Accessibility checks and gaps: see decisions D22. Not tested: other browsers (Firefox, Safari), a screen reader, and an automated axe scan.
+
+## Phase 5: automated proof (2026-12-18)
+
+### How it was run
+
+`dotnet test tests/PqcIdp.IntegrationTests` on the Windows 11 development host. The suite builds the images and starts three throwaway container stacks, each with its own test keys (decisions D24). Final run: **25 tests, 25 passed, 0 failed**, about 9 minutes including image builds. The first run had 3 failures: two were real findings, now built into the tests (test 6: the first call after rotation; test 10: nginx limits), and one was a bug in the harness (test 7's URL). See "Run history" below.
+
+| Component | Version |
+|---|---|
+| RSK Open.IdentityServer | PR #195 head `ebb042a90b70e81f0636cbffd5c0a6f905f080b8`, packed as `4.0.0-pqc.1` |
+| .NET | runtime 10.0.16; container SDK 10.0.405 (`sdk:10.0-resolute`) |
+| Microsoft.IdentityModel | 8.25.0 in the Host, TestSite and TestApi; 8.19.2 in the legacy API (test 7) |
+| Main platform | `aspnet:10.0-resolute`: Ubuntu 26.04.1, OpenSSL 3.5.5 |
+| Platform without ML-DSA | `aspnet:10.0`: Ubuntu 24.04.5, OpenSSL 3.0.13 |
+| nginx | 1.30.9 (`nginx:stable-alpine`, `sha256:83cc137b…`) |
+| Docker | 29.4.2 |
+
+Routes: RS256 (RSA-2048), **RS384 (RSA-3072, added by the brief's addendum, decisions D29)**, ML-DSA-65 and ML-DSA-87.
+
+### Results by test
+
+| # | Brief test | Result | Evidence |
+|---|---|---|---|
+| 1 | Sign-in and API call for each algorithm | **Pass** (4 routes) | Through the real TestSite: sign-in, both tokens reported with the route's algorithm, API validated it, sign-out, and the IdP then asks for a login |
+| 2 | Changed payload and changed signature rejected | **Pass** (4 routes) | Original token 200; changed `sub` 401 and changed signature 401, both "The signature is invalid" |
+| 3 | Wrong issuer, wrong audience, expired rejected | **Pass** (4 routes) | Tokens minted with the IdP's own test key and wrong in one way only; control token 200, each faulty one 401 with the matching error |
+| 4 | RS256 token rejected by ML-DSA APIs and the reverse | **Pass** | 4×4 matrix of correctly signed tokens with the right issuer and audience: only the API's own algorithm gets 200, the other 12 get 401. Also real IdP tokens: RS256 at both ML-DSA APIs and ML-DSA-65 at the RS256 API are rejected |
+| 5 | Refresh tokens return the correct algorithm | **Pass** (4 routes) | Refreshed access and ID tokens carry the route's `alg`. ML-DSA ID tokens from refresh have no `at_hash`; RSA ones do. RSK reuses the refresh token (no rotation by default) |
+| 6 | Key rotation | **Pass**, with two operational findings | See below |
+| 7 | Default IdentityModel 8.19.2 client with AKP keys in the JWKS | **Pass** | JwtBearer 10.0.16 resolved to IdentityModel `8.19.2+25d90ed3`. JWKS with 2 RSA and 2 AKP keys: RS256 token 200. An ML-DSA token gets 401 "signature key was not found", as expected; there is no crash and no effect on RS256 |
+| 8 | Platform without ML-DSA | **Pass** | On OpenSSL 3.0.13 with `Pqc:EnableMlDsa=false`: JWKS has RSA keys only, RS256 sign-in, API call and sign-out pass, and the home page shows ML-DSA "Not supported". With ML-DSA enabled, the Host, TestSite and TestApi each stop within about 4 s with the clear message below |
+| 9 | Back-channel logout with the RS256 default key | **Pass** | User signed in through the ML-DSA-65 client, then signed out at the IdP directly. The TestSite received a logout token signed **RS256** with the default key's `kid`, validated it as RS256-only, and ended 1 session; the next request was sent to the IdP login |
+| 10 | Realistic claim sets through a reverse proxy; record header limits | **Pass** for the intended setup (16 KB nginx header buffers, server-side sessions). **nginx defaults reject ML-DSA-87 with these claims** | See below |
+
+**Test 8: the startup message** (exit code 139; the same text from all three apps):
+
+> Host is configured to use ML-DSA, but this platform does not support it (MLDsa.IsSupported is false; OS: Ubuntu 24.04.5 LTS; OpenSSL: 3.0.13). ML-DSA needs Linux with OpenSSL 3.5 or later (for example the mcr.microsoft.com/dotnet/*:10.0-resolute images), or Windows 11 24H2 / Windows Server 2025 or later with the November 2025 updates. Remove the ML-DSA configuration to run RS256 only.
+
+### Test 6: key rotation, step by step
+
+| Step | Result |
+|---|---|
+| T1 issued with `mldsa65-poc-1`; API accepts | 200 |
+| `KeyTool rotate`, IdP restarted: JWKS publishes `mldsa65-poc-2` (signing) and `mldsa65-poc-1` (validation only) | as expected |
+| T2 issued with `mldsa65-poc-2`, **first call** | **401** "The signature key was not found" |
+| T2 again, after the API's JWKS refresh (RefreshInterval 1 s on this stack) | 200 |
+| T1, old key still published | 200 |
+| `KeyTool withdraw`, IdP restarted: `mldsa65-poc-1` gone from the JWKS | as expected |
+| T1 while the API still holds its cached JWKS | **200**, still accepted |
+| API cache refreshed (API restarted): T1 / T2 | **401** / 200 |
+
+Two operational findings, both standard JwtBearer behaviour and not specific to ML-DSA (decisions D25):
+
+1. ASP.NET Core rejects the first request that carries an unknown `kid`, and then refreshes the JWKS at most once per `RefreshInterval` (5 minutes by default). **A new signing key must be published before it is used**, or APIs reject new tokens for up to 5 minutes.
+2. A withdrawn key keeps validating until each API's cached JWKS refreshes (`AutomaticRefreshInterval`, 12 hours by default). **Withdrawal is not immediate.** Withdrawing a compromised key quickly needs a shorter interval or an API restart.
+
+### Test 10: sizes and limits with a realistic claim set
+
+User `carol`: 8 roles and 25 group ids (decisions D26). Byte counts are for the whole header line.
+
+| | RS256 (RSA-2048) | RS384 (RSA-3072) | ML-DSA-65 | ML-DSA-87 |
+|---|---|---|---|---|
+| Access token | 2,556 chars | 2,730 | 6,549 | 8,307 |
+| `Authorization` header | 2,578 B | 2,752 B | 6,571 B | **8,329 B** |
+| … direct to Kestrel | 200 | 200 | 200 | 200 |
+| … through nginx, defaults | 200 | 200 | 200 | **400** |
+| … through nginx, 16 KB buffers | 200 | 200 | 200 | 200 |
+| `Cookie` header with tokens in the cookie | 6,528 B | 7,040 B | 16,982 B | 21,654 B |
+| … through nginx, defaults | 200 | 200 | **400** | **400** |
+| … through nginx, 16 KB buffers | 200 | 200 | **400** | **400** |
+| … direct to Kestrel | 200 | 200 | 200 | 200 |
+| `Cookie` header with server-side sessions | 1,285 B: 200 everywhere | | | |
+
+| Limit (measured by bisection on one header line) | Largest accepted |
+|---|---|
+| nginx default (`large_client_header_buffers 4 8k`) | 8,182 B of header value (8 KB line) |
+| nginx with `large_client_header_buffers 4 16k` | 16,374 B |
+| Kestrel default (`MaxRequestHeadersTotalSize` 32 KB) | 32,736 B |
+| `id_token_hint` in a GET query string (ML-DSA-87): request line 6,616 B | Kestrel accepted (303); its line limit is 8 KB |
+
+Not tested: **IIS** and **http.sys**. There is no IIS on this machine, and the brief's Windows hosting question is open. Their documented defaults are tighter for some of these cases than nginx's. IIS request filtering limits query strings to 2,048 bytes, which an ML-DSA `id_token_hint` in a URL exceeds; the TestSite avoids that by using form posts (decisions D18). http.sys limits a single header field to 16 KB (`MaxFieldLength`) and a request's headers to 16 KB (`MaxRequestBytes`). Those figures are documented, not measured. Measure them before any IIS deployment.
+
+### Run history
+
+| Run | Result | What changed |
+|---|---|---|
+| 1 | 18 passed, 3 failed | Test 6: the first call with the new `kid` was rejected (a finding, now asserted as a step). Test 7: harness bug, a double slash in the legacy API's URL. Test 10: ML-DSA-87 exceeded nginx's default buffers (a finding). Test 10 now also asserts against a 16 KB nginx and records the defaults |
+| 2 | **25 passed** | Also added the RSA-3072 / RS384 route (brief addendum) |
+
+## Summary and recommendation (end of Phase 5)
+
+**What the POC shows.** Unmodified RSK Open.IdentityServer from PR #195 signs OpenID Connect and OAuth tokens with ML-DSA-65 and ML-DSA-87 next to RSA. Standard ASP.NET Core relying parties and APIs, with only a package update (Microsoft.IdentityModel 8.25.0), consume them through the normal `AddOpenIdConnect` and `AddJwtBearer` handlers on Linux (OpenSSL 3.5) and on Windows 11. Every test in the brief passes. ML-DSA stays opt-in per client and per API, RS256 stays the default, and clients still on the default IdentityModel 8.19.2 keep working with RS256 while AKP keys are published.
+
+**What it costs.**
+- **Size.** It dominates. Signatures are 12.9× (ML-DSA-65) and 18× (ML-DSA-87) larger than RS256. Access tokens grow by about 4 KB (65) and 5.8 KB (87). RSA-3072 adds only about 0.2 KB.
+- **Cookies.** Without server-side sessions they reach 15–22 KB, which no ordinary proxy accepts in one header.
+- **Proxies.** An ML-DSA-87 bearer token with a modest enterprise claim set (8.3 KB) exceeds nginx's default 8 KB header line.
+- **Speed.** Validation is 5–7× slower than RSA, at about 0.15–0.25 ms, which is negligible next to everything else in a request. RSA-3072 validates in about the same time as RSA-2048.
+
+**Recommendation: take it into MyID, as an opt-in capability, with these conditions.**
+
+1. **Wait for, or track, the merged RSK 4.0 release.** PR #195 is open and unreviewed. Build against it, pinned, as here, and move to the release when it ships (expected January). Nothing in this POC needed a change to RSK.
+2. **Default to ML-DSA-65; offer ML-DSA-87 for CNSA 2.0 customers** with a sizing warning. ML-DSA-87 is the one that breaks default proxy limits.
+3. **Relying parties need guidance, not code:**
+   - Microsoft.IdentityModel 8.23 or later, 8.25.0 tested;
+   - an ML-DSA-capable platform;
+   - code flow, so no `at_hash` validation problem;
+   - `ValidAlgorithms` pinned per API;
+   - server-side sessions, or `SaveTokens` off;
+   - `id_token_hint` sent by form post, plus the sign-out ordering fix from decisions D18.
+4. **Infrastructure guidance.** Raise proxy header limits to 16 KB (nginx `large_client_header_buffers 4 16k`), and measure IIS and http.sys before supporting them.
+5. **Key management needs work before production:**
+   - a "publish next key, then switch" rotation;
+   - an emergency withdrawal plan that allows for JWKS caches of up to 12 hours;
+   - an `ISigningCredentialStore` for HSM-backed ML-DSA keys. `AddSigningCredential` refuses HSM keys for ML-DSA, and the HSM must support FIPS 204.
+6. **Keep RS256 as the default and keep logout tokens RS256.** RSK signs back-channel logout tokens with the default key. Clients that accept only ML-DSA must still accept RS256 logout tokens.
+
+**Known gaps:**
+- IIS and http.sys limits were not measured.
+- Windows Server 2025 hosting was not tested; only Windows 11 for development.
+- Browsers other than Chromium, screen readers and automated accessibility scans were not tested.
+- The implicit and hybrid flows with the draft SHAKE256 hash claims were out of scope.
+- Production rotation tooling, HSM keys and Entra's handling of AKP keys belong to later phases.

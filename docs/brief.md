@@ -301,3 +301,12 @@ None of these block Phases 0 to 2.
 - OpenID token hash draft: https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html
 - Microsoft at_hash issue: https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/issues/3725
 - Entra EAM provider reference: https://learn.microsoft.com/en-us/entra/identity/authentication/concept-authentication-external-method-provider
+
+## Addendum, 18 December 2026: RSA-3072
+
+Added by James during Phase 5: **test an RSA-3072 JWT** as well.
+
+How it is done (decision D29): RSK selects a signing key by algorithm name only (`DefaultKeyMaterialService`: the first credential whose algorithm a client or API allows), so a 3072-bit key cannot sit beside the 2048-bit RS256 key under the same name. James chose a fourth route:
+
+- `web-rs3072` and `api-rs3072`, signed with a **3072-bit RSA key under RS384** (SHA-384), loaded from an X.509 certificate like the RS256 key, registered after it, so RS256 stays the default.
+- Covered by the Compare page and by Phase 5 tests 1 to 5 and 10, like the other routes.

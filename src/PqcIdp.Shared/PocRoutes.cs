@@ -31,6 +31,7 @@ public sealed class PocRoutes
 {
     // JOSE algorithm names (RFC 7518, RFC 9964); same values as Microsoft.IdentityModel's SecurityAlgorithms.
     public const string RS256 = "RS256";
+    public const string RS384 = "RS384";
     public const string MlDsa65 = "ML-DSA-65";
     public const string MlDsa87 = "ML-DSA-87";
 
@@ -42,7 +43,8 @@ public sealed class PocRoutes
 
     private static readonly PocRoute[] Defined =
     [
-        new("rs256", RS256, "RS256 (classical)"),
+        new("rs256", RS256, "RS256, RSA-2048 (classical)"),
+        new("rs3072", RS384, "RSA-3072, RS384 (classical)"),
         new("mldsa65", MlDsa65, "ML-DSA-65 (post-quantum)"),
         new("mldsa87", MlDsa87, "ML-DSA-87 (post-quantum, CNSA 2.0)"),
     ];

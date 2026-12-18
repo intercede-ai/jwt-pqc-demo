@@ -1,0 +1,38 @@
+# nginx in front of the TestApi and the TestSite with nginx's DEFAULT header limits
+# (large_client_header_buffers 4 8k; proxy_buffer_size 4k|8k), to measure what large
+# ML-DSA tokens and cookies do to an ordinary reverse proxy (brief, Phase 5 test 10).
+# Ports are filled in from the environment by the nginx image's envsubst step.
+server {
+    listen ${PQCIDP_PROXY_API_PORT};
+    location / {
+        proxy_pass http://127.0.0.1:${PQCIDP_API_PORT};
+        proxy_set_header Host $http_host;
+    }
+}
+server {
+    listen ${PQCIDP_PROXY_SITE_PORT};
+    location / {
+        proxy_pass http://127.0.0.1:${PQCIDP_SITE_PORT};
+        proxy_set_header Host $http_host;
+    }
+}
+
+# The INTENDED setup for ML-DSA tokens: header buffers raised to 16 KB, enough for an
+# ML-DSA-87 access token with an enterprise claim set in the Authorization header
+# (8.3 KB measured; docs/results.md, test 10). Server-side sessions keep cookies small.
+server {
+    listen ${PQCIDP_TUNED_PROXY_API_PORT};
+    large_client_header_buffers 4 16k;
+    location / {
+        proxy_pass http://127.0.0.1:${PQCIDP_API_PORT};
+        proxy_set_header Host $http_host;
+    }
+}
+server {
+    listen ${PQCIDP_TUNED_PROXY_SITE_PORT};
+    large_client_header_buffers 4 16k;
+    location / {
+        proxy_pass http://127.0.0.1:${PQCIDP_SITE_PORT};
+        proxy_set_header Host $http_host;
+    }
+}

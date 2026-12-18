@@ -3,11 +3,18 @@
 //
 //   dotnet run --project src/PqcIdp.KeyTool -- init [--force]
 //     rsa      RS256 signing certificate (self-signed, RSA-2048, 1 year)
+//     rsa3072  RS384 signing certificate (self-signed, RSA-3072, 1 year; brief addendum)
 //     ML-DSA   ML-DSA-65 and ML-DSA-87 signing keys, stored as 32-byte seeds (brief, Phase 3)
 //     secrets  a client secret for each TestSite client
 //   dotnet run --project src/PqcIdp.KeyTool -- list      (names only)
+//   dotnet run --project src/PqcIdp.KeyTool -- rotate ML-DSA-65
+//     new signing key (key id -N+1); the old key's PUBLIC key is kept as Previous:Pub so the
+//     IdP keeps publishing it for tokens already issued. The old seed is deleted.
+//   dotnet run --project src/PqcIdp.KeyTool -- withdraw ML-DSA-65
+//     stop publishing the previous public key (brief, Phase 5 test 6)
 //
-// Existing values are kept unless --force is given.
+// Existing values are kept unless --force is given. --store <path> uses another secrets.json
+// instead of the shared user-secrets store (the integration tests use a temporary one).
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -17,7 +24,10 @@ using PqcIdp.Shared;
 
 var command = args.FirstOrDefault() ?? "help";
 bool force = args.Contains("--force");
-var path = PathHelper.GetSecretsPathFromSecretsId(DevSecrets.UserSecretsId);
+var storeIndex = Array.IndexOf(args, "--store");
+var path = storeIndex >= 0 && storeIndex + 1 < args.Length
+    ? Path.GetFullPath(args[storeIndex + 1])
+    : PathHelper.GetSecretsPathFromSecretsId(DevSecrets.UserSecretsId);
 
 switch (command)
 {
@@ -32,8 +42,11 @@ switch (command)
         var secrets = Load(path);
         int changed = 0;
 
-        if (Set(secrets, DevSecrets.RsaSigningPfx, force, CreateRsaSigningPfx, out var rsaNote)) changed++;
+        if (Set(secrets, DevSecrets.RsaSigningPfx, force, (out string n2) => CreateRsaSigningPfx(2048, "RS256", out n2), out var rsaNote)) changed++;
         Console.WriteLine($"RS256     {rsaNote}");
+
+        if (Set(secrets, DevSecrets.Rsa3072SigningPfx, force, (out string n3) => CreateRsaSigningPfx(3072, "RS384", out n3), out var rsa3072Note)) changed++;
+        Console.WriteLine($"RS384     {rsa3072Note}");
 
         foreach (var route in PocRoutes.AllDefined.Where(r => r.IsMlDsa))
         {
@@ -57,24 +70,77 @@ switch (command)
         Console.WriteLine($"store     {path} ({changed} value(s) written)");
         return 0;
 
+    case "rotate":
+    case "withdraw":
+    {
+        var algorithm = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal) && a != args.ElementAtOrDefault(storeIndex + 1));
+        var route = PocRoutes.AllDefined.FirstOrDefault(r => r.IsMlDsa && r.Algorithm == algorithm);
+        if (route is null || algorithm is null)
+        {
+            Console.Error.WriteLine("usage: KeyTool rotate|withdraw ML-DSA-65|ML-DSA-87 [--store <path>]");
+            return 1;
+        }
+
+        var store = Load(path);
+        if (command == "withdraw")
+        {
+            bool removed = store.Remove(DevSecrets.MlDsaPreviousPub(algorithm));
+            store.Remove(DevSecrets.MlDsaPreviousKeyId(algorithm));
+            Save(path, store);
+            Console.WriteLine(removed ? $"{algorithm}: previous public key withdrawn" : $"{algorithm}: no previous key to withdraw");
+            return 0;
+        }
+
+        var oldSeed = store[DevSecrets.MlDsaSeed(algorithm)]?.GetValue<string>();
+        var oldKeyId = store[DevSecrets.MlDsaKeyId(algorithm)]?.GetValue<string>();
+        if (oldSeed is null || oldKeyId is null)
+        {
+            Console.Error.WriteLine($"No {algorithm} key to rotate. Run init first.");
+            return 1;
+        }
+
+        // Keep only the old PUBLIC key, for validation; the old private seed is replaced.
+        byte[] seedBytes = Convert.FromBase64String(oldSeed);
+        try
+        {
+            using var oldKey = MLDsa.ImportMLDsaPrivateSeed(route.MlDsaParameterSet!, seedBytes);
+            store[DevSecrets.MlDsaPreviousPub(algorithm)] = Convert.ToBase64String(oldKey.ExportMLDsaPublicKey());
+            store[DevSecrets.MlDsaPreviousKeyId(algorithm)] = oldKeyId;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(seedBytes);
+        }
+
+        int dash = oldKeyId.LastIndexOf('-');
+        string newKeyId = dash > 0 && int.TryParse(oldKeyId.AsSpan(dash + 1), out int n)
+            ? string.Concat(oldKeyId.AsSpan(0, dash), "-", (n + 1).ToString())
+            : oldKeyId + "-2";
+        store[DevSecrets.MlDsaSeed(algorithm)] = CreateMlDsaSeed(route.MlDsaParameterSet!, out var rotated);
+        store[DevSecrets.MlDsaKeyId(algorithm)] = newKeyId;
+        Save(path, store);
+        Console.WriteLine($"{algorithm}: {rotated}, key id {newKeyId}; {oldKeyId} is now a published validation key only");
+        return 0;
+    }
+
     case "list":
         foreach (var name in Load(path).Select(kv => kv.Key).Order()) Console.WriteLine(name);
         return 0;
 
     default:
-        Console.WriteLine("usage: KeyTool init [--force] | list");
+        Console.WriteLine("usage: KeyTool init [--force] | list | rotate <alg> | withdraw <alg>   [--store <path>]");
         return command == "help" ? 0 : 1;
 }
 
-static string CreateRsaSigningPfx(out string note)
+static string CreateRsaSigningPfx(int bits, string algorithm, out string note)
 {
-    using var rsa = RSA.Create(2048);
+    using var rsa = RSA.Create(bits);
     var request = new CertificateRequest(
-        "CN=PqcIdp POC RS256 token signing", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        $"CN=PqcIdp POC {algorithm} token signing (RSA-{bits})", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, critical: true));
     var now = DateTimeOffset.UtcNow;
     using var cert = request.CreateSelfSigned(now.AddMinutes(-5), now.AddYears(1));
-    note = $"created RSA-2048 certificate, thumbprint {cert.Thumbprint}, expires {cert.NotAfter:yyyy-MM-dd}";
+    note = $"created RSA-{bits} certificate, thumbprint {cert.Thumbprint}, expires {cert.NotAfter:yyyy-MM-dd}";
     return Convert.ToBase64String(cert.Export(X509ContentType.Pkcs12));
 }
 

@@ -1,6 +1,6 @@
 # JWT PQC Demo (PqcIdp)
 
-A proof of concept: an OpenID Connect identity provider, built on Rock Solid Knowledge's Open.IdentityServer, that signs tokens with ML-DSA (RFC 9964) alongside RS256. It comes with a test website and API that consume those tokens using the standard ASP.NET Core handlers.
+A proof of concept: an OpenID Connect identity provider, built on Rock Solid Knowledge's Open.IdentityServer, that signs tokens with ML-DSA-65 and ML-DSA-87 (RFC 9964) alongside RS256 (RSA-2048) and RS384 (RSA-3072). It comes with a test website and API that consume those tokens using the standard ASP.NET Core handlers.
 
 - [docs/brief.md](docs/brief.md): the handoff brief this work follows
 - [docs/decisions.md](docs/decisions.md): choices made and why
@@ -15,7 +15,7 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 | 2. Classical (RS256) baseline | done |
 | 3. ML-DSA signing | done |
 | 4. Test website and API | done |
-| 5. Automated proof and report | not started |
+| 5. Automated proof and report | done; review with James before Phase 6 |
 
 ## Getting started
 
@@ -59,7 +59,7 @@ Then start the IdP, TestSite and TestApi:
 docker compose up --build -d
 ```
 
-Browse to http://localhost:5002, choose RS256, ML-DSA-65 or ML-DSA-87, and sign in as `alice` (password `alice`) or `bob` (password `bob`). These are the test users from RSK's quickstart. The IdP is on port 5001 and the API on port 5003, bound to this machine only.
+Browse to http://localhost:5002, choose an algorithm, and sign in as `alice` (password `alice`) or `bob` (password `bob`), the test users from RSK's quickstart, or `carol` (password `carol`), who has an enterprise-sized claim set. The IdP is on port 5001 and the API on port 5003, bound to this machine only.
 
 The **Compare** page puts RS256, ML-DSA-65 and ML-DSA-87 side by side. Use its links to sign in through each algorithm in turn; after the first sign-in, the IdP signs you straight in.
 
@@ -82,6 +82,22 @@ docker compose down
 ```
 
 The `compose.yaml` mounts the user-secrets folder from `%APPDATA%`, so it assumes Windows. On Linux or macOS, change that path to `~/.microsoft/usersecrets/pqcidp-dev`.
+
+## Run the tests
+
+The integration tests cover the brief's Phase 5 tests 1 to 10 against real containers. They need Docker, and the RSK packages built as above. The tests make their own throwaway keys and start their own stacks on ports 6001 to 6203, so the developer stack on 5001 to 5007 can keep running.
+
+```powershell
+dotnet test tests/PqcIdp.IntegrationTests
+```
+
+The first run takes about 10 minutes, because it builds the images and starts three stacks. Measurements go to `artifacts/phase5/measurements.jsonl`. Set `PQCIDP_KEEP_STACKS=1` to keep the stacks for inspection afterwards. What each test does and the latest results are in [docs/results.md](docs/results.md).
+
+The compose file also has an nginx profile, with nginx defaults on ports 5004 and 5005 and 16 KB header buffers on ports 5006 and 5007:
+
+```powershell
+docker compose --profile proxy up -d
+```
 
 ## Platform requirement
 

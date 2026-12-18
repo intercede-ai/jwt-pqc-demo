@@ -7,4 +7,8 @@
     <Project Path="src/PqcIdp.TestApi/PqcIdp.TestApi.csproj" />
     <Project Path="src/PqcIdp.TestSite/PqcIdp.TestSite.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PqcIdp.IntegrationTests/PqcIdp.IntegrationTests.csproj" />
+    <Project Path="tests/PqcIdp.LegacyApi/PqcIdp.LegacyApi.csproj" />
+  </Folder>
 </Solution>

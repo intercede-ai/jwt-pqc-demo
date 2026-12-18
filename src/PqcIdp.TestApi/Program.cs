@@ -29,6 +29,9 @@ foreach (var (api, algorithm) in apis)
         o.Authority = authority;
         o.RequireHttpsMetadata = requireHttps;
         o.MapInboundClaims = false;
+        // How soon an unknown key id may trigger a JWKS re-fetch. Default 5 minutes (IdentityModel);
+        // the key rotation test lowers it (decisions D25).
+        o.RefreshInterval = TimeSpan.FromSeconds(builder.Configuration.GetValue("Idp:JwksRefreshIntervalSeconds", 300));
         o.TokenValidationParameters = new TokenValidationParameters
         {
             ValidIssuer = authority,
