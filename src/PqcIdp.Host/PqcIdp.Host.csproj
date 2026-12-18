@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- The adapted RSK quickstart UI predates nullable reference types. -->
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Open.IdentityServer" />
+    <ProjectReference Include="..\PqcIdp.Shared\PqcIdp.Shared.csproj" />
+  </ItemGroup>
+</Project>

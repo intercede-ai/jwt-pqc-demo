@@ -1,0 +1,26 @@
+@using Open.IdentityServer.Extensions
+@* PqcIdp: adapted from the RSK quickstart. The Bootstrap dropdown needed jQuery, which the
+   sample does not ship, so the sign-out link is a plain, keyboard-reachable link. *@
+@{
+    string name = null;
+    if (!true.Equals(ViewData["signed-out"]))
+    {
+        name = Context.User?.GetDisplayName();
+    }
+}
+
+<header class="nav-page">
+    <nav class="navbar navbar-dark bg-dark" aria-label="Identity provider">
+        <a href="~/" class="navbar-brand">
+            <img src="~/OpenIdentityServer32.png" class="icon-banner" alt="">
+            PqcIdp identity provider
+        </a>
+        @if (!string.IsNullOrWhiteSpace(name))
+        {
+            <span class="navbar-text text-light">
+                Signed in as @name ·
+                <a class="text-light" asp-action="Logout" asp-controller="Account">Sign out</a>
+            </span>
+        }
+    </nav>
+</header>

@@ -12,7 +12,7 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 |---|---|
 | 0. Environment check | done |
 | 1. Build RSK from PR #195 | done |
-| 2. Classical (RS256) baseline | not started |
+| 2. Classical (RS256) baseline | done |
 | 3. ML-DSA signing | not started |
 | 4. Test website and API | not started |
 | 5. Automated proof and report | not started |
@@ -44,6 +44,30 @@ Build, test and pack RSK into `packages/local`. It runs in the `sdk:10.0-resolut
 ```
 
 The packages are not committed. Rebuild them after a fresh clone or a change to the RSK pin, and bump `RskVersion` in `Directory.Packages.props` when the pin changes.
+
+## Run it locally (Linux containers)
+
+After building the RSK packages (above), create the test keys and secrets once. They go into .NET user secrets, never into the repository:
+
+```powershell
+dotnet run --project src/PqcIdp.KeyTool -- init
+```
+
+Then start the IdP, TestSite and TestApi:
+
+```powershell
+docker compose up --build -d
+```
+
+Browse to http://localhost:5002 and sign in as `alice` (password `alice`) or `bob` (password `bob`). These are the test users from RSK's quickstart. The IdP is on port 5001 and the API on port 5003, bound to this machine only.
+
+Stop it with:
+
+```powershell
+docker compose down
+```
+
+The `compose.yaml` mounts the user-secrets folder from `%APPDATA%`, so it assumes Windows. On Linux or macOS, change that path to `~/.microsoft/usersecrets/pqcidp-dev`.
 
 ## Platform requirement
 

@@ -1,0 +1,54 @@
+# Local run of the PqcIdp proof of concept in Linux containers.
+#
+#   ./eng/build-rsk.ps1                                   # once: RSK packages into packages/local
+#   dotnet run --project src/PqcIdp.KeyTool -- init       # once: test keys and secrets (user secrets)
+#   docker compose up --build
+#
+# Then browse to http://localhost:5002 (TestSite). The IdP is on 5001 and the API on 5003.
+#
+# All three apps share the "net" service's network namespace, so http://localhost:500x
+# means the same thing to the browser and to the apps. That keeps one issuer URL for both
+# the front channel and the back channel without DNS or certificates (decisions D12).
+name: pqcidp
+
+services:
+  net:
+    image: mcr.microsoft.com/dotnet/runtime-deps:10.0-resolute
+    command: ["sleep", "infinity"]
+    init: true
+    ports:
+      - "127.0.0.1:5001:5001"   # IdP
+      - "127.0.0.1:5002:5002"   # TestSite
+      - "127.0.0.1:5003:5003"   # TestApi
+
+  idp:
+    build: { context: ., dockerfile: eng/Dockerfile, args: { PROJECT: PqcIdp.Host } }
+    image: pqcidp-host:local
+    network_mode: "service:net"
+    depends_on: [net]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "5001"
+    volumes:
+      # Test keys and secrets from the KeyTool, read-only (never baked into the image).
+      - ${APPDATA}/Microsoft/UserSecrets/pqcidp-dev:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+
+  site:
+    build: { context: ., dockerfile: eng/Dockerfile, args: { PROJECT: PqcIdp.TestSite } }
+    image: pqcidp-testsite:local
+    network_mode: "service:net"
+    depends_on: [net, idp]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "5002"
+    volumes:
+      - ${APPDATA}/Microsoft/UserSecrets/pqcidp-dev:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+
+  api:
+    build: { context: ., dockerfile: eng/Dockerfile, args: { PROJECT: PqcIdp.TestApi } }
+    image: pqcidp-testapi:local
+    network_mode: "service:net"
+    depends_on: [net, idp]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "5003"

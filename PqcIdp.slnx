@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PqcIdp.Host/PqcIdp.Host.csproj" />
+    <Project Path="src/PqcIdp.KeyTool/PqcIdp.KeyTool.csproj" />
+    <Project Path="src/PqcIdp.PlatformCheck/PqcIdp.PlatformCheck.csproj" />
+    <Project Path="src/PqcIdp.Shared/PqcIdp.Shared.csproj" />
+    <Project Path="src/PqcIdp.TestApi/PqcIdp.TestApi.csproj" />
+    <Project Path="src/PqcIdp.TestSite/PqcIdp.TestSite.csproj" />
+  </Folder>
+</Solution>

@@ -5,6 +5,7 @@ ARG RUNTIME_IMAGE=mcr.microsoft.com/dotnet/runtime:10.0-resolute
 
 FROM ${SDK_IMAGE} AS build
 WORKDIR /src
+COPY src/Directory.Build.props src/
 COPY src/PqcIdp.PlatformCheck/ src/PqcIdp.PlatformCheck/
 RUN dotnet publish src/PqcIdp.PlatformCheck -c Release -o /out
 

@@ -75,3 +75,49 @@ The brief asks for this because PR #195 is an unapproved external contribution. 
 Every restore of RSK and of our consumer project warned NU1903. Microsoft.IdentityModel.Tokens 8.25.0 depends on `Microsoft.Bcl.Cryptography` 10.0.2, which is affected by CVE-2026-128145 (GHSA-jhxf-6qff-p2jg, a .NET denial of service, high severity). The first patched 10.x version is 10.0.16. `Directory.Packages.props` pins 10.0.16, and transitive pinning applies it. After the pin, `dotnet list package --vulnerable --include-transitive` reports nothing.
 
 The same advisory covers the .NET runtime up to 10.0.15. The containers and the host run 10.0.16, which is patched. RSK's own build still shows the warning. That is upstream's concern, and it is not raised with RSK (brief, section 8).
+
+## D12. Local networking: one shared network namespace, plain HTTP on localhost (Phase 2, 2026-12-18)
+
+In `compose.yaml`, the Host, TestSite and TestApi all join the network namespace of a small `net` container, which publishes ports 5001, 5002 and 5003 on 127.0.0.1 only. So `http://localhost:5001` is the same IdP to the browser and to the other apps, and one issuer URL serves the front channel and the back channel. Without this, the usual container setup gives the browser and the apps different hostnames for the IdP. That causes issuer mismatches and needs DNS or certificate workarounds.
+
+Locally everything is plain HTTP:
+
+- Browsers treat `localhost` as a secure context, so cookies marked `Secure` still work. The Host and TestSite force `Secure` on every cookie (`CookiePolicyOptions.Secure = Always`), so the `SameSite=None` cookies that RSK and the OIDC handler set are accepted over HTTP. All three apps are on `localhost`, so they are also the same site.
+- `RequireHttpsMetadata` is false only in `appsettings.Development.json`. Every other environment requires HTTPS.
+- In Azure, TLS would end at the ingress (for example Container Apps). The apps will need forwarded-headers handling then. It is not added yet, because nothing uses it.
+
+The ports are bound to 127.0.0.1, which keeps the solution off the network as the brief requires until Phase 7.
+
+## D13. Test keys and secrets: one user-secrets store, written by the KeyTool (Phase 2, 2026-12-18)
+
+All projects share the user-secrets id `pqcidp-dev` (`src/Directory.Build.props`).
+
+`dotnet run --project src/PqcIdp.KeyTool -- init` creates:
+
+- a self-signed RSA-2048 certificate for RS256 signing, valid for 1 year, stored as a password-less base64 PKCS#12;
+- a random 32-byte client secret per TestSite client.
+
+It prints names, thumbprints and expiry dates only, never values, and keeps existing values unless `--force` is given. `list` shows the names stored.
+
+The Host loads the certificate with `EphemeralKeySet`, so on Windows the private key is not written to the machine's key store. The containers mount the store read-only. Nothing is baked into an image, and nothing is written into the repository.
+
+Sharing one store across the IdP and its clients is a convenience of a single-machine POC, not a design for production.
+
+## D14. IdP pages adapted from RSK's interactive quickstart (Phase 2, 2026-12-18)
+
+`src/PqcIdp.Host/Quickstart`, `Views` and `wwwroot` come from RSK's `samples/Quickstarts/2_InteractiveAspNetCore` at the pinned commit, with their Apache 2.0 headers. The changes are listed in `src/PqcIdp.Host/Quickstart/README.md`: device flow removed, automatic redirect after sign-out, a plain sign-out link instead of a jQuery dropdown, and analyzer fixes. The Host project turns nullable reference types off because the sample predates them.
+
+The consent page is included, but `Host:RequireConsent` defaults to false, so the automated tests in Phase 5 don't have to click through consent. Set it to true to show the page.
+
+## D15. Client and API validation settings (Phase 2, 2026-12-18)
+
+- The TestSite registers one OpenID Connect scheme per route (`oidc-rs256` and so on) with its own callback, signed-out callback and remote sign-out paths. Each uses code flow with PKCE and a client secret. `TokenValidationParameters.ValidAlgorithms` holds the route's one algorithm, so ID tokens are pinned too, not only access tokens.
+- The TestApi registers one JWT bearer scheme per API. Each checks issuer, audience (`api-{route}`), a single valid algorithm and `typ` `at+jwt`, and an authorization policy requires the API's scope.
+- `MapInboundClaims` is false in both, so claim names stay as issued.
+- Phase 2 keeps `SaveTokens = true`, so tokens live in the authentication cookie. Phase 4 moves sessions to a server-side `ITicketStore` and keeps cookie storage as a switch, to show the cookie size problem.
+- Sign-out is a POST with an antiforgery token, which the endpoint checks itself, because minimal APIs do not.
+- Pages and the API report decoded headers, claims and sizes, never complete tokens. A scan of the Phase 2 container logs found no JWTs (decisions D16, results.md).
+
+## D16. Data protection keys are in memory in the containers (Phase 2, 2026-12-18)
+
+Each container keeps its ASP.NET Core data protection keys in memory, so recreating a container makes existing cookies and antiforgery tokens unreadable. The Phase 2 logs show this once per app (`AntiforgeryValidationException: ... key ... was not found in the key ring`) after the containers were recreated. ASP.NET Core issues fresh ones and the flow carries on. This is acceptable for a POC. Persist the keys to a volume if it becomes a nuisance, and to shared storage when deploying.

@@ -1,0 +1,23 @@
+@page
+@{
+    ViewData["Title"] = "Post-quantum token signing test site";
+    var platform = PlatformStatus.Current;
+}
+<p>Sign in through the identity provider with a client pinned to one signing algorithm. The session and API pages then show which algorithm signed each token and how big it is.</p>
+
+<h2>Sign in</h2>
+<ul class="actions">
+@foreach (var route in PocRoutes.All)
+{
+    <li><a class="button" href="/signin/@route.Suffix">Sign in with @route.Label</a></li>
+}
+</ul>
+
+<h2>This site's platform</h2>
+<dl class="facts">
+    <dt>ML-DSA</dt>
+    <dd><partial name="_Status" model="@((platform.MlDsaSupported, platform.MlDsaSupported ? "Supported (MLDsa.IsSupported is true)" : "Not supported (MLDsa.IsSupported is false)"))" /></dd>
+    <dt>Operating system</dt><dd>@platform.OperatingSystem</dd>
+    <dt>Runtime</dt><dd>@platform.Runtime</dd>
+    <dt>OpenSSL</dt><dd>@(platform.OpenSsl ?? "not used on this platform")</dd>
+</dl>

@@ -1,0 +1,35 @@
+@page
+@model ApiModel
+@{ ViewData["Title"] = "API call"; }
+
+@if (Model.Error is not null)
+{
+    <p role="alert"><partial name="_Status" model="@((false, Model.Error))" /></p>
+}
+else if (Model.Result is { } r)
+{
+    var validated = r.GetProperty("validatedAlgorithm").GetString();
+    var expected = r.GetProperty("expectedAlgorithm").GetString();
+    <p><partial name="_Status" model="@((validated == expected, $"{r.GetProperty("api").GetString()} accepted the access token, validated with {validated}"))" /></p>
+    <dl class="facts">
+        <dt>API</dt><dd>@r.GetProperty("api").GetString()</dd>
+        <dt>Algorithm the API accepts</dt><dd>@expected (and no other)</dd>
+        <dt>Algorithm the API validated</dt><dd>@validated</dd>
+        <dt>Key ID</dt><dd><code>@r.GetProperty("keyId").GetString()</code></dd>
+        <dt>Token type</dt><dd>@r.GetProperty("tokenType").GetString()</dd>
+        <dt>Token length</dt><dd>@r.GetProperty("tokenLength").GetInt32().ToString("N0") characters</dd>
+        <dt>Signature length</dt><dd>@r.GetProperty("signatureLength").GetInt32().ToString("N0") characters</dd>
+        <dt>Validation time in the API</dt><dd>@r.GetProperty("validationMs").GetDouble().ToString("0.###") ms</dd>
+        <dt>HTTP status</dt><dd>@Model.ApiStatus</dd>
+    </dl>
+    <table>
+        <caption>Claims the API saw</caption>
+        <thead><tr><th scope="col">Claim</th><th scope="col">Value</th></tr></thead>
+        <tbody>
+        @foreach (var c in r.GetProperty("claims").EnumerateArray())
+        {
+            <tr><td>@c.GetProperty("type").GetString()</td><td>@c.GetProperty("value").GetString()</td></tr>
+        }
+        </tbody>
+    </table>
+}

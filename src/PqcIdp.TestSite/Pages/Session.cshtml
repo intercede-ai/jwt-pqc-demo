@@ -1,0 +1,45 @@
+@page
+@model SessionModel
+@{ ViewData["Title"] = "Session"; }
+
+<dl class="facts">
+    <dt>Signed in as</dt><dd>@User.Identity?.Name (subject @User.FindFirst("sub")?.Value)</dd>
+    <dt>Signed in with</dt><dd>@(Model.Route?.Label ?? "unknown route")</dd>
+    <dt>Authentication cookie</dt>
+    <dd>@Model.AuthCookieBytes.ToString("N0") bytes@(Model.AuthCookieChunks > 0 ? $", split into {Model.AuthCookieChunks} chunks" : "")</dd>
+    <dt>Whole Cookie header sent to this site</dt><dd>@Model.CookieHeaderBytes.ToString("N0") bytes</dd>
+    <dt>Refresh token</dt><dd>@(Model.HasRefreshToken ? "Issued" : "None")</dd>
+</dl>
+
+@foreach (var token in new[] { Model.IdToken, Model.AccessToken })
+{
+    if (token is null) { continue; }
+    <section aria-labelledby="h-@token.Name.Replace(" ", "")">
+        <h2 id="h-@token.Name.Replace(" ", "")">@token.Name</h2>
+        <dl class="facts">
+            <dt>Algorithm (alg)</dt>
+            <dd>
+                @if (Model.Route is not null)
+                {
+                    var ok = token.Algorithm == Model.Route.Algorithm;
+                    <partial name="_Status" model="@((ok, ok ? $"{token.Algorithm}, as configured" : $"{token.Algorithm}, expected {Model.Route.Algorithm}"))" />
+                }
+                else { @token.Algorithm }
+            </dd>
+            <dt>Key ID (kid)</dt><dd><code>@token.KeyId</code></dd>
+            <dt>Type (typ)</dt><dd>@token.Type</dd>
+            <dt>Token length</dt><dd>@token.TokenLength.ToString("N0") characters</dd>
+            <dt>Signature length</dt><dd>@token.SignatureLength.ToString("N0") characters (base64url)</dd>
+        </dl>
+        <table>
+            <caption>@token.Name claims (decoded; the token itself is not shown)</caption>
+            <thead><tr><th scope="col">Claim</th><th scope="col">Value</th></tr></thead>
+            <tbody>
+            @foreach (var c in token.Claims)
+            {
+                <tr><td>@c.Key</td><td>@c.Value</td></tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}

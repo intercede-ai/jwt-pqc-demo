@@ -99,3 +99,40 @@ The PR also changed other tests whose names don't mention ML-DSA, so 80 is a low
 **Phase 1 acceptance: met.** RSK's tests pass, its ML-DSA tests actually run (80, none skipped), and the packages restore from `packages/local`.
 
 Not run: RSK's EntityFramework and AspNetIdentity components (not needed, decisions D8), and RSK's tests on Windows (no .NET 10 SDK on the host, decisions D3).
+
+## Phase 2: classical (RS256) baseline (2026-12-18)
+
+### What ran
+
+`docker compose up --build`: Host, TestSite and TestApi on `aspnet:10.0-resolute`, all three reporting `Ubuntu 26.04.1 LTS; .NET 10.0.16; OpenSSL 3.5.5; MLDsa.IsSupported=True; ML-DSA configured=False` at startup. Driven in the Claude desktop app's built-in browser (Chromium) as the seeded test user `alice`.
+
+| Step | Result |
+|---|---|
+| Discovery `http://localhost:5001/.well-known/openid-configuration` | 200, issuer `http://localhost:5001` |
+| JWKS | one RSA key, `kid` `728C3115…RS256` (certificate thumbprint + alg), with `x5t` and `x5c` (1 certificate) |
+| API with no token | 401 |
+| Sign in through `web-rs256` (code flow, PKCE, client secret) | pass, ends on the TestSite's Session page |
+| ID token | `alg` RS256, `typ` JWT, 1,036 characters, signature 342 characters |
+| Access token | `alg` RS256, `typ` at+jwt, `aud` api-rs256, 955 characters, signature 342 characters |
+| Refresh token | issued (`offline_access`); not yet used (Phase 5, test 5) |
+| API call to `api-rs256` | pass, 200. The API validated RS256 and accepts no other algorithm |
+| API validation time | 120.5 ms on the first call, which includes fetching discovery and the JWKS; 0.76 ms warm |
+| Sign out | pass. Returns to the TestSite's Signed out page. Visiting `/Session` afterwards goes to the IdP login form, so the IdP session ended too |
+| Container logs | no JWTs or secrets logged. Only expected warnings and one antiforgery decrypt failure per app from cookies made before the containers were recreated (decisions D16) |
+
+### Sizes with tokens in the cookie (`SaveTokens = true`)
+
+| Item | RS256 |
+|---|---|
+| Authentication cookie | 4,375 bytes, split into 2 chunks |
+| Whole `Cookie` header to the TestSite | 5,231 bytes |
+
+These are larger than the brief's stand-in (574-character access token, about 2.7 KB cookie). That is because RSK's tokens carry more claims (`sid`, `auth_time`, `idp`, `amr`, `jti` and five scopes), and the cookie also holds the refresh token. They are the RS256 baseline that Phase 3's ML-DSA tokens will be compared against.
+
+Observed: RS256 ID tokens from the token endpoint carry `at_hash` and `s_hash`. That is expected, because PR #195 leaves the hash claims out for ML-DSA only.
+
+**Phase 2 acceptance: met.** The whole flow works with RS256: sign-in, API call and sign-out.
+
+Not yet tested: the consent page (`RequireConsent` is off, decisions D14), using the refresh token, back-channel logout, and running the full flow outside containers. The Host alone was smoke-tested on Windows, where its discovery and JWKS endpoints worked.
+
+Package consistency (`dotnet list package --include-transitive`): the Host, TestSite and TestApi all resolve every Microsoft.IdentityModel package, and System.IdentityModel.Tokens.Jwt, to **8.25.0**, and `Microsoft.Bcl.Cryptography` to 10.0.16. `dotnet list package --vulnerable` reports nothing for any project.

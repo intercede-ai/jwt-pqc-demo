@@ -3,3 +3,6 @@
 .git/
 .vs/
 **/*.user
+external/
+artifacts/
+docs/
