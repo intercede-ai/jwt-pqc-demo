@@ -19,7 +19,13 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 
 ## Getting started
 
-Needs Git and Docker with the Linux engine. RSK is a submodule pinned to PR #195:
+Needs Git and Docker with the Linux engine. RSK is a submodule pinned to PR #195.
+
+On Windows, turn on long paths first. Some RSK test file paths are deep enough to exceed the 260-character limit, depending on where you clone:
+
+```powershell
+git config --global core.longpaths true
+```
 
 ```powershell
 git clone --recurse-submodules <repository url>
