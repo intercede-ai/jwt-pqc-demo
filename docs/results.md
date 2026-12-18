@@ -327,6 +327,17 @@ Not tested: **IIS** and **http.sys**. There is no IIS on this machine, and the b
 | 1 | 18 passed, 3 failed | Test 6: the first call with the new `kid` was rejected (a finding, now asserted as a step). Test 7: harness bug, a double slash in the legacy API's URL. Test 10: ML-DSA-87 exceeded nginx's default buffers (a finding). Test 10 now also asserts against a 16 KB nginx and records the defaults |
 | 2 | **25 passed** | Also added the RSA-3072 / RS384 route (brief addendum) |
 
+### Clean clone (acceptance)
+
+A fresh clone of commit `64649ef` was built and tested by following only the README, in a new folder on the development host, on 2026-12-18. The steps were `git clone`, then `git submodule update --init` with long paths on, then `./eng/build-rsk.ps1`, `KeyTool init` and `dotnet test tests/PqcIdp.IntegrationTests`.
+
+- The RSK submodule checked out the pinned commit `ebb042a9` from upstream.
+- RSK rebuilt with the same test counts as Phase 1: 33, 1,738 (+1 skipped) and 412 (+1 skipped), all passing.
+- The `4.0.0-pqc.1` packages were the same sizes as before (510,121 and 90,222 bytes).
+- The integration suite passed **25 of 25** in 8 min 26 s.
+
+**Phase 5 acceptance: met.** A clean clone builds and tests by following the README, and this report is complete. As the brief requires, work stops here for review with James before Phase 6.
+
 ## Summary and recommendation (end of Phase 5)
 
 **What the POC shows.** Unmodified RSK Open.IdentityServer from PR #195 signs OpenID Connect and OAuth tokens with ML-DSA-65 and ML-DSA-87 next to RSA. Standard ASP.NET Core relying parties and APIs, with only a package update (Microsoft.IdentityModel 8.25.0), consume them through the normal `AddOpenIdConnect` and `AddJwtBearer` handlers on Linux (OpenSSL 3.5) and on Windows 11. Every test in the brief passes. ML-DSA stays opt-in per client and per API, RS256 stays the default, and clients still on the default IdentityModel 8.19.2 keep working with RS256 while AKP keys are published.
