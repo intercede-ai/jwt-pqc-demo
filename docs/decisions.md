@@ -145,3 +145,43 @@ The fix: sign out of the cookie scheme with no properties, then sign out of the 
 ## D19. Routes come from configuration, with an ML-DSA switch (Phase 3, 2026-12-18)
 
 `PocRoutes` is now built from configuration and registered in DI, so the Host, TestSite and TestApi build their clients, APIs and schemes from the same list. `Pqc:EnableMlDsa=false` (default true) drops the two ML-DSA routes and the ML-DSA key registration, leaving RS256 only. That is the configuration for a platform without ML-DSA (Phase 5, test 8). The startup platform check uses the same switch, so an app with ML-DSA enabled on such a platform stops with the clear message from `PlatformStatus`. The TestSite's home page shows whether the ML-DSA routes are enabled.
+
+## D20. Server-side sessions with a switch back to tokens in the cookie (Phase 4, 2026-12-18)
+
+The TestSite keeps its authentication tickets, tokens included, in an `ITicketStore` (`Sessions/MemoryTicketStore.cs`, backed by `IMemoryCache`). The cookie carries only a session key, about 320 bytes for every algorithm. `TestSite:ServerSideSessions=false` (in compose, `PQCIDP_SERVER_SIDE_SESSIONS=false docker compose up -d site`) puts the tickets back in the cookie, to demonstrate the size problem.
+
+- The store is in memory, so restarting the TestSite signs everyone out of it. That is fine for a single-instance POC. A real deployment would use a distributed cache.
+- **Knock-on effect on sign-out.** With a session store, the cookie sign-out from D18 also deletes the stored ticket, so the OIDC handler could no longer read the ID token for `id_token_hint`. Without the hint, RSK shows a logout prompt instead of returning to the site. `/signout` now reads the ID token before signing out, and an `OnRedirectToIdentityProviderForSignOut` handler passes it to the OIDC handler. Verified: sign-out returns straight to the TestSite and ends the IdP session, with the store on and off.
+
+## D21. How the Compare page measures (Phase 4, 2026-12-18)
+
+The user can only be signed in through one route at a time, so the Compare page measures the current route and keeps the result for the browser. Results are held in memory for 8 hours, keyed by a random id in an `HttpOnly` cookie (`pqcidp.compare`). Each column has a "Sign in with … to measure" link (`/signin/{route}?returnUrl=/Compare`). The IdP session makes the second and third sign-ins immediate. `returnUrl` is accepted only as a local path.
+
+For each route it records:
+
+- token and signature lengths;
+- the public key size from the raw JWKS entry;
+- the cookie the ticket would need without server-side sessions, computed by protecting the actual ticket with the cookie handler's own `TicketDataFormat`. With the store switched off, the real cookie came out within 0.6% of this;
+- the API's self-reported validation time and the round trip, each a median of 10 calls after one warm-up call;
+- a local benchmark of 200 `JsonWebTokenHandler.ValidateTokenAsync` calls on the access token, with the same checks as the API (issuer, audience, lifetime, one algorithm), using the keys the IdP publishes.
+
+Timings are medians on one machine, for comparison between algorithms only. The page shows ratios against RS256.
+
+## D22. Accessibility approach and what was checked (Phase 4, 2026-12-18)
+
+TestSite pages target WCAG 2.2 AA:
+
+- semantic landmarks, a skip link and one `h1` per page;
+- table captions and `scope` on header cells;
+- status shown as an icon plus text, never colour alone, with the icon hidden from screen readers;
+- a two-tone focus ring: a dark 3 px outline with a yellow halo. On white the outline is 19.6:1, and in the dark header the halo is 8.9:1. The yellow-only ring used before was under 3:1 on white, which fails non-text contrast;
+- at least 24 px targets;
+- reflow at 320 px, with wide data tables scrolling inside a keyboard-focusable region.
+
+What was checked, in Chromium: computed text contrast on the Home page, where every pair is at least 6.57:1; keyboard tab order and the visible focus ring; and 320 px reflow on Home and Compare, with no page-level horizontal scroll.
+
+Not done: a screen reader pass, an automated axe scan (it would need a third-party script loaded into the page), and the IdP's quickstart pages. Those are RSK sample UI and are out of the brief's Phase 4 scope.
+
+## D23. The IdP exposes `/platform` (Phase 4, 2026-12-18)
+
+The TestSite's home page shows ML-DSA support for all three apps. The TestApi already reported its platform at `/`. The Host gained an anonymous `/platform` endpoint returning the same facts: OS, runtime, OpenSSL version, `MLDsa.IsSupported`, and whether the ML-DSA routes are enabled. It returns no keys and no configuration values.

@@ -2,8 +2,11 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.CookiePolicy;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PqcIdp.Shared;
+using PqcIdp.TestSite.Measurements;
+using PqcIdp.TestSite.Sessions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets(DevSecrets.UserSecretsId);
@@ -29,9 +32,22 @@ var auth = builder.Services
     })
     .AddCookie(o =>
     {
-        o.Cookie.Name = "pqcidp.testsite";
+        o.Cookie.Name = Measurer.AuthCookieName;
         o.LoginPath = "/";
     });
+
+// Server-side sessions (brief, Phase 4): the ticket, tokens included, stays on the server and the
+// cookie carries only a session key. TestSite:ServerSideSessions=false puts everything back in
+// the cookie, to demonstrate the cookie size problem with ML-DSA tokens.
+var serverSideSessions = builder.Configuration.GetValue("TestSite:ServerSideSessions", true);
+builder.Services.AddSingleton(new SiteSettings(serverSideSessions));
+builder.Services.AddMemoryCache();
+if (serverSideSessions)
+{
+    builder.Services.AddSingleton<MemoryTicketStore>();
+    builder.Services.AddSingleton<IPostConfigureOptions<CookieAuthenticationOptions>, TicketStoreSetup>();
+}
+builder.Services.AddScoped<Measurer>();
 
 // One OpenID Connect scheme per client, each with its own callback paths (brief, Phase 4).
 foreach (var route in routes.All)
@@ -65,9 +81,23 @@ foreach (var route in routes.All)
         o.GetClaimsFromUserInfoEndpoint = true;
         o.MapInboundClaims = false;
 
-        // Phase 2 keeps tokens in the authentication cookie. Phase 4 moves sessions to a
-        // server-side ticket store and keeps this as a switch to show the cookie size problem.
+        // Tokens go into the authentication ticket: on the server with server-side sessions,
+        // in the cookie without them.
         o.SaveTokens = true;
+
+        o.Events = new OpenIdConnectEvents
+        {
+            // /signout signs the cookie out first (decisions D18), which with server-side sessions
+            // also removes the stored ticket, so it hands over the ID token for id_token_hint here.
+            OnRedirectToIdentityProviderForSignOut = ctx =>
+            {
+                if (string.IsNullOrEmpty(ctx.ProtocolMessage.IdTokenHint) && ctx.HttpContext.Items["id_token_hint"] is string hint)
+                {
+                    ctx.ProtocolMessage.IdTokenHint = hint;
+                }
+                return Task.CompletedTask;
+            },
+        };
 
         // Accept ID tokens signed with this route's algorithm only.
         o.TokenValidationParameters = new TokenValidationParameters
@@ -79,6 +109,7 @@ foreach (var route in routes.All)
     });
 }
 
+builder.Services.AddHttpClient("idp", c => c.BaseAddress = new Uri(authority + "/"));
 builder.Services.AddHttpClient("api", c => c.BaseAddress = new Uri(
     builder.Configuration["Api:BaseUrl"] ?? throw new InvalidOperationException("Api:BaseUrl is not configured.")));
 
@@ -90,6 +121,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AuthorizeFolder("/");
     o.Conventions.AllowAnonymousToPage("/Index");
     o.Conventions.AllowAnonymousToPage("/SignedOut");
+    o.Conventions.AllowAnonymousToPage("/Compare");
 });
 
 var app = builder.Build();
@@ -105,11 +137,15 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Sign in through one route's client.
-app.MapGet("/signin/{suffix}", (string suffix) =>
-    routes.Find(suffix) is { } route
-        ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/Session" }, [route.Scheme])
-        : Results.NotFound());
+// Sign in through one route's client, then return to a local page (default: Session).
+app.MapGet("/signin/{suffix}", (string suffix, string? returnUrl) =>
+{
+    if (routes.Find(suffix) is not { } route) return Results.NotFound();
+    var target = returnUrl is not null && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") && !returnUrl.StartsWith("/\\")
+        ? returnUrl
+        : "/Session";
+    return Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [route.Scheme]);
+});
 
 // Sign out of the TestSite and, through the scheme that signed the user in, of the IdP.
 app.MapPost("/signout", async (HttpContext http, Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery) =>
@@ -119,12 +155,14 @@ app.MapPost("/signout", async (HttpContext http, Microsoft.AspNetCore.Antiforger
 
     var result = await http.AuthenticateAsync();
     var scheme = result.Properties?.Items[".AuthScheme"];
+    http.Items["id_token_hint"] = result.Properties?.GetTokenValue("id_token");
 
     // Sign out of the cookie WITHOUT a RedirectUri. Given one, the cookie handler sets a 302 to
     // it; the OIDC handler's GET redirect used to overwrite that, but its form-post response
     // only writes a body, so the browser would follow the 302 and never reach the IdP's
-    // end-session endpoint (found in Phase 3; decisions D18). The OIDC handler still reads
-    // the ID token for id_token_hint from the request's cookie.
+    // end-session endpoint (found in Phase 3; decisions D18). With server-side sessions this
+    // also deletes the stored ticket, so the ID token for id_token_hint was read above and is
+    // handed to the OIDC handler through HttpContext.Items (OnRedirectToIdentityProviderForSignOut).
     await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 
     return scheme is null

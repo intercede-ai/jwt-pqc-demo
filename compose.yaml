@@ -41,6 +41,8 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "5002"
+      # false keeps tokens in the sign-in cookie, to show the cookie size problem (decisions D20).
+      TestSite__ServerSideSessions: ${PQCIDP_SERVER_SIDE_SESSIONS:-true}
     volumes:
       - ${APPDATA}/Microsoft/UserSecrets/pqcidp-dev:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
 

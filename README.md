@@ -14,7 +14,7 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 | 1. Build RSK from PR #195 | done |
 | 2. Classical (RS256) baseline | done |
 | 3. ML-DSA signing | done |
-| 4. Test website and API | not started |
+| 4. Test website and API | done |
 | 5. Automated proof and report | not started |
 
 ## Getting started
@@ -60,6 +60,20 @@ docker compose up --build -d
 ```
 
 Browse to http://localhost:5002, choose RS256, ML-DSA-65 or ML-DSA-87, and sign in as `alice` (password `alice`) or `bob` (password `bob`). These are the test users from RSK's quickstart. The IdP is on port 5001 and the API on port 5003, bound to this machine only.
+
+The **Compare** page puts RS256, ML-DSA-65 and ML-DSA-87 side by side. Use its links to sign in through each algorithm in turn; after the first sign-in, the IdP signs you straight in.
+
+The TestSite keeps tokens in server-side sessions. To see the cookie size problem, put them back in the cookie:
+
+```powershell
+$env:PQCIDP_SERVER_SIDE_SESSIONS='false'; docker compose up -d site
+```
+
+Undo it with:
+
+```powershell
+Remove-Item Env:PQCIDP_SERVER_SIDE_SESSIONS; docker compose up -d site
+```
 
 Stop it with:
 

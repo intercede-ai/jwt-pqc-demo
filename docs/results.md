@@ -187,3 +187,54 @@ See decisions D18. Without the fix, ML-DSA sign-out looked successful but left t
 **Phase 3 acceptance: met.** The JWKS has one RSA key with `x5c` and two AKP keys with the right `alg` and `pub` sizes. Each client receives an ID token signed with its configured algorithm, and its API accepts the matching access token.
 
 Not yet tested: the `Pqc:EnableMlDsa=false` switch and the startup failure on a platform without ML-DSA (Phase 5, test 8), refresh tokens per algorithm (test 5), and an RS256 token presented to an ML-DSA API or the reverse (test 4).
+
+## Phase 4: test website and API (2026-12-18)
+
+All in the containers, Chromium (the Claude desktop app's built-in browser), test users `alice` and `bob`.
+
+### Pages
+
+| Page | Result |
+|---|---|
+| Home | Three sign-in buttons. Platform table for the TestSite, IdP and API: all `Ubuntu 26.04.1 LTS`, OpenSSL 3.5.5, .NET 10.0.16, ML-DSA supported |
+| Session | User, route, ID and access token `alg`, `kid`, `typ`, token and signature lengths and claims (decoded only); where tokens are kept; cookie as sent; cookie if tokens were kept in it; whole `Cookie` header |
+| API | Calls the route's API and shows the algorithm the API accepts and validated, the key id, sizes and the API's validation time |
+| Compare | All three algorithms side by side (below) |
+| Sign out | POST to the IdP's end-session endpoint with `id_token_hint`, back to Signed out, IdP session ended |
+
+### Compare page
+
+Container run, server-side sessions on. Single machine; timings are medians.
+
+| | RS256 | ML-DSA-65 | ML-DSA-87 |
+|---|---|---|---|
+| Public key in JWKS | 256 B (modulus) | 1,952 B | 2,592 B |
+| Signature | 342 chars | 4,412 (×12.9) | 6,170 (×18.0) |
+| ID token | 1,036 chars | 4,932 (×4.8) | 6,690 (×6.5) |
+| Access token | 955 chars | 4,948 (×5.2) | 6,706 (×7.0) |
+| Cookie if tokens kept in it | 4,331 B, ~2 chunks | 14,784 B, ~4 chunks (×3.4) | 19,478 B, ~5 chunks (×4.5) |
+| Cookie as sent (server-side sessions) | 320 B | 320 B | 320 B |
+| API validation (API's own timing, median of 10) | 0.151 ms | 0.221 ms | 0.303 ms |
+| API call round trip (median of 10) | 0.65 ms | 0.71 ms | 0.84 ms |
+| Access token validation in the TestSite (median of 200) | 29 µs | 147 µs (×5.0) | 224 µs (×7.7) |
+
+A first run a minute earlier gave 24, 176 and 248 µs for local validation, so individual figures moved by about 20% between runs. **Validating ML-DSA is 5 to 10 times slower than RS256, but still well under a millisecond.** RSA verification is unusually cheap, which `ml_dsa.rst` also notes. Per-request API overhead is dominated by everything else: the round trip rises only from 0.65 to 0.84 ms.
+
+### Server-side sessions and the switch
+
+| Mode | Route | Sign-in cookie as sent | Whole `Cookie` header |
+|---|---|---|---|
+| Server-side sessions (default) | ML-DSA-87 | 320 B | 1,650 B |
+| Tokens in cookie (`TestSite:ServerSideSessions=false`) | ML-DSA-65 | 14,864 B, 4 chunks | 16,159 B |
+
+In cookie mode, sign-in, the API call and sign-out still worked with ML-DSA-65. The real cookie (14,864 B) is within 0.6% of the Compare page's estimate (14,784 B).
+
+### Acceptance
+
+- RS256 (`bob`): sign-in, API call (validated RS256) and sign-out, after which the IdP asked for a login. Pass.
+- ML-DSA-65 and ML-DSA-87 (`alice`): sign-in and API calls through the Compare page; ML-DSA-87 sign-out with server-side sessions and ML-DSA-65 sign-out in cookie mode, each followed by an IdP login prompt. Pass.
+- The full three-route sign-in, API and sign-out run in Phase 3 also still applies; the routes themselves did not change.
+
+**Phase 4 acceptance: met.** All three routes complete sign-in, an API call and sign-out in a current browser (Chromium).
+
+Accessibility checks and gaps: see decisions D22. Not tested: other browsers (Firefox, Safari), a screen reader, and an automated axe scan.

@@ -1,25 +1,46 @@
 @page
-@inject PocRoutes Routes
+@model IndexModel
 @{
     ViewData["Title"] = "Post-quantum token signing test site";
-    var platform = PlatformStatus.Current;
 }
-<p>Sign in through the identity provider with a client pinned to one signing algorithm. The session and API pages then show which algorithm signed each token and how big it is.</p>
+<p>Sign in through the identity provider with a client pinned to one signing algorithm. The Session and API pages then show which algorithm signed each token and how big it is. The Compare page puts all three side by side.</p>
 
 <h2>Sign in</h2>
 <ul class="actions">
-@foreach (var route in Routes.All)
+@foreach (var route in Model.Routes.All)
 {
     <li><a class="button" href="/signin/@route.Suffix">Sign in with @route.Label</a></li>
 }
 </ul>
+@if (!Model.Routes.MlDsaEnabled)
+{
+    <p><partial name="_Status" model="@((false, "ML-DSA routes are turned off by configuration (Pqc:EnableMlDsa=false), so only RS256 is offered."))" /></p>
+}
 
-<h2>This site's platform</h2>
-<dl class="facts">
-    <dt>ML-DSA</dt>
-    <dd><partial name="_Status" model="@((platform.MlDsaSupported, platform.MlDsaSupported ? "Supported (MLDsa.IsSupported is true)" : "Not supported (MLDsa.IsSupported is false)"))" /></dd>
-    <dt>Operating system</dt><dd>@platform.OperatingSystem</dd>
-    <dt>Runtime</dt><dd>@platform.Runtime</dd>
-    <dt>OpenSSL</dt><dd>@(platform.OpenSsl ?? "not used on this platform")</dd>
-    <dt>ML-DSA routes</dt><dd>@(Routes.MlDsaEnabled ? "Enabled" : "Disabled by configuration (Pqc:EnableMlDsa=false)")</dd>
-</dl>
+<h2>Platforms</h2>
+<p>ML-DSA comes from the operating system: OpenSSL 3.5 or later on Linux, or a current Windows 11 or Windows Server 2025. Every app checks this when it starts.</p>
+<table>
+    <caption>ML-DSA support in each part of the demo</caption>
+    <thead>
+        <tr><th scope="col">App</th><th scope="col">ML-DSA</th><th scope="col">Operating system</th><th scope="col">OpenSSL</th><th scope="col">Runtime</th></tr>
+    </thead>
+    <tbody>
+    @foreach (var (name, status, error) in Model.Platforms)
+    {
+        <tr>
+            <th scope="row">@name</th>
+            @if (status is null)
+            {
+                <td colspan="4"><partial name="_Status" model="@((false, error ?? "Unknown"))" /></td>
+            }
+            else
+            {
+                <td><partial name="_Status" model="@((status.MlDsaSupported, status.MlDsaSupported ? "Supported" : "Not supported"))" /></td>
+                <td>@status.OperatingSystem</td>
+                <td>@(status.OpenSsl ?? "not used")</td>
+                <td>@status.Runtime</td>
+            }
+        </tr>
+    }
+    </tbody>
+</table>

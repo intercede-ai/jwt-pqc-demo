@@ -1,0 +1,114 @@
+@page
+@model CompareModel
+@using PqcIdp.TestSite.Measurements
+@{
+    ViewData["Title"] = "Compare algorithms";
+    var routes = Model.Routes.All;
+    RouteMeasurement? M(PocRoute r) => Model.Measurements.TryGetValue(r.Suffix, out var m) ? m : null;
+    string N(double? v, string format = "N0") => v is null ? "–" : v.Value.ToString(format);
+}
+
+<p>Each column comes from a real sign-in through that algorithm's client. Sign in with each one to fill the table. The identity provider remembers you, so after the first sign-in the others take a moment. Sizes are in characters for tokens and bytes for keys and cookies. The timings are medians on this machine; compare them with each other, not as absolute figures.</p>
+
+@if (Model.Message is not null)
+{
+    <p role="status"><partial name="_Status" model="@((!Model.Message.StartsWith("Could not"), Model.Message))" /></p>
+}
+
+<div class="table-scroll" role="region" aria-labelledby="compare-caption" tabindex="0">
+<table class="compare">
+    <caption id="compare-caption">RS256, ML-DSA-65 and ML-DSA-87 side by side</caption>
+    <thead>
+        <tr>
+            <th scope="col">Item</th>
+            @foreach (var r in routes)
+            {
+                <th scope="col">@r.Algorithm</th>
+            }
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <th scope="row">Measured</th>
+            @foreach (var r in routes)
+            {
+                var m = M(r);
+                <td>
+                    @if (m is null)
+                    {
+                        <a href="/signin/@r.Suffix?returnUrl=/Compare">Sign in with @r.Algorithm to measure</a>
+                    }
+                    else
+                    {
+                        <span>@m.MeasuredAt.ToString("HH:mm:ss") UTC</span>
+                        @if (Model.Current?.Suffix == r.Suffix)
+                        {
+                            <br /><a href="/Compare?measure=true">Measure again</a>
+                        }
+                        else
+                        {
+                            <br /><a href="/signin/@r.Suffix?returnUrl=/Compare">Sign in and measure again</a>
+                        }
+                        @if (m.Error is not null)
+                        {
+                            <br /><partial name="_Status" model="@((false, m.Error))" />
+                        }
+                    }
+                </td>
+            }
+        </tr>
+        <tr>
+            <th scope="row">Signing key (kid)</th>
+            @foreach (var r in routes) { <td><code>@(M(r)?.KeyId ?? "–")</code></td> }
+        </tr>
+        <tr>
+            <th scope="row">Public key in the JWKS</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m is null ? "–" : $"{m.PublicKeyBytes:N0} bytes{(r.Algorithm == PocRoutes.RS256 ? " (modulus)" : "")}")</td> }
+        </tr>
+        <tr>
+            <th scope="row">Signature</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m is null ? "–" : $"{m.AccessTokenSignatureLength:N0}{Model.Ratio(x => x.AccessTokenSignatureLength, m)}")</td> }
+        </tr>
+        <tr>
+            <th scope="row">ID token</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m is null ? "–" : $"{m.IdTokenLength:N0}{Model.Ratio(x => x.IdTokenLength, m)}")</td> }
+        </tr>
+        <tr>
+            <th scope="row">Access token</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m is null ? "–" : $"{m.AccessTokenLength:N0}{Model.Ratio(x => x.AccessTokenLength, m)}")</td> }
+        </tr>
+        <tr>
+            <th scope="row">Sign-in cookie if tokens are kept in it</th>
+            @foreach (var r in routes)
+            {
+                var m = M(r);
+                <td>@(m is null ? "–" : $"{m.CookieIfTokensInCookie.Bytes:N0} bytes{(m.CookieIfTokensInCookie.Chunks > 0 ? $", about {m.CookieIfTokensInCookie.Chunks} chunks" : "")}{Model.Ratio(x => x.CookieIfTokensInCookie.Bytes, m)}")</td>
+            }
+        </tr>
+        <tr>
+            <th scope="row">Sign-in cookie as sent (@(Model.Settings.ServerSideSessions ? "server-side sessions" : "tokens in cookie"))</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m is null ? "–" : $"{m.CookieActualBytes:N0} bytes")</td> }
+        </tr>
+        <tr>
+            <th scope="row">API validation time, as the API reports it</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m?.ApiValidationMedianMs is null ? "–" : $"{N(m.ApiValidationMedianMs, "0.000")} ms, median of {m.ApiCalls}")</td> }
+        </tr>
+        <tr>
+            <th scope="row">API call round trip</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m?.ApiRoundTripMedianMs is null ? "–" : $"{N(m.ApiRoundTripMedianMs, "0.00")} ms, median of {m.ApiCalls}")</td> }
+        </tr>
+        <tr>
+            <th scope="row">Access token validation in this site</th>
+            @foreach (var r in routes) { var m = M(r); <td>@(m?.LocalValidationMedianMicroseconds is null ? "–" : $"{N(m.LocalValidationMedianMicroseconds, "N0")} µs, median of {m.LocalValidations:N0}{Model.Ratio(x => x.LocalValidationMedianMicroseconds, m)}")</td> }
+        </tr>
+    </tbody>
+</table>
+</div>
+
+<h2>How these are measured</h2>
+<ul>
+    <li><strong>Signature, ID token, access token:</strong> lengths of the encoded JWTs this site received, in characters. The tokens themselves are never shown or logged.</li>
+    <li><strong>Sign-in cookie if tokens are kept in it:</strong> this site's authentication ticket, tokens included, protected exactly as the cookie handler would store it. ASP.NET Core splits cookies over about 4 KB into chunks, but every chunk still travels in one <code>Cookie</code> header.</li>
+    <li><strong>API validation time:</strong> the API's own timing from receiving the request to a validated token (signature, issuer, audience, lifetime, algorithm, type), after one warm-up call.</li>
+    <li><strong>Validation in this site:</strong> the same checks on the access token with <code>JsonWebTokenHandler</code>, against the keys the identity provider publishes, repeated 200 times.</li>
+</ul>

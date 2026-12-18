@@ -90,4 +90,7 @@ app.UseIdentityServer();
 app.UseAuthorization();
 app.MapDefaultControllerRoute();
 
+// Platform facts for the TestSite's home page. Nothing secret: no keys, no configuration values.
+app.MapGet("/platform", () => Results.Ok(new { service = "PqcIdp.Host", platform = PlatformStatus.Current, mlDsaEnabled = routes.MlDsaEnabled }));
+
 app.Run();

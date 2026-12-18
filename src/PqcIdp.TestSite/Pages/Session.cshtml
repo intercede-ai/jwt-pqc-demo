@@ -5,8 +5,15 @@
 <dl class="facts">
     <dt>Signed in as</dt><dd>@User.Identity?.Name (subject @User.FindFirst("sub")?.Value)</dd>
     <dt>Signed in with</dt><dd>@(Model.Route?.Label ?? "unknown route")</dd>
-    <dt>Authentication cookie</dt>
+    <dt>Where the tokens are kept</dt>
+    <dd>@(Model.ServerSideSessions ? "On this site's server (server-side session); the cookie carries only a session key" : "In the sign-in cookie (server-side sessions are off)")</dd>
+    <dt>Sign-in cookie as sent</dt>
     <dd>@Model.AuthCookieBytes.ToString("N0") bytes@(Model.AuthCookieChunks > 0 ? $", split into {Model.AuthCookieChunks} chunks" : "")</dd>
+    @if (Model.ServerSideSessions && Model.CookieIfTokensInCookie is { } ifStored)
+    {
+        <dt>Sign-in cookie if the tokens were kept in it</dt>
+        <dd>@ifStored.Bytes.ToString("N0") bytes@(ifStored.Chunks > 0 ? $", about {ifStored.Chunks} chunks" : "")</dd>
+    }
     <dt>Whole Cookie header sent to this site</dt><dd>@Model.CookieHeaderBytes.ToString("N0") bytes</dd>
     <dt>Refresh token</dt><dd>@(Model.HasRefreshToken ? "Issued" : "None")</dd>
 </dl>
