@@ -16,14 +16,20 @@
 #   PQCIDP_IDP_PORT / _SITE_PORT / _API_PORT   5001 / 5002 / 5003 (same inside and outside)
 #   PQCIDP_PROXY_API_PORT / _PROXY_SITE_PORT   5004 / 5005, nginx defaults, only with --profile proxy
 #   PQCIDP_TUNED_PROXY_API_PORT / _SITE_PORT    5006 / 5007, nginx with 16 KB header buffers
-#   PQCIDP_SECRETS_DIR                         the KeyTool's user-secrets folder
+#   PQCIDP_IDP_SECRETS_DIR                     the IdP's user-secrets folder (signing keys, client secrets)
+#   PQCIDP_SITE_SECRETS_DIR                    the TestSite's user-secrets folder (client secrets only)
 #   PQCIDP_TAG, PQCIDP_RUNTIME_IMAGE           image tag and base runtime image
 #   PQCIDP_ENABLE_MLDSA                        false = RS256 only (decisions D19)
 name: pqcidp
 
-x-secrets: &secrets
-  # Test keys and secrets from the KeyTool, read-only (never baked into the image).
-  - ${PQCIDP_SECRETS_DIR:-${APPDATA}/Microsoft/UserSecrets/pqcidp-dev}:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+# Test keys and secrets from the KeyTool, read-only (never baked into an image). Two stores,
+# so the TestSite never holds the IdP's signing keys (security review R1; decisions D30).
+x-idp-secrets: &idp-secrets
+  # Signing keys and client secrets: the IdP only.
+  - ${PQCIDP_IDP_SECRETS_DIR:-${APPDATA}/Microsoft/UserSecrets/pqcidp-dev}:/home/app/.microsoft/usersecrets/pqcidp-dev:ro
+x-site-secrets: &site-secrets
+  # Client secrets only: the TestSite.
+  - ${PQCIDP_SITE_SECRETS_DIR:-${APPDATA}/Microsoft/UserSecrets/pqcidp-site}:/home/app/.microsoft/usersecrets/pqcidp-site:ro
 
 x-urls: &urls
   ASPNETCORE_ENVIRONMENT: Development
@@ -57,7 +63,7 @@ services:
     environment:
       <<: *urls
       ASPNETCORE_HTTP_PORTS: "${PQCIDP_IDP_PORT:-5001}"
-    volumes: *secrets
+    volumes: *idp-secrets
 
   site:
     build:
@@ -72,7 +78,7 @@ services:
       ASPNETCORE_HTTP_PORTS: "${PQCIDP_SITE_PORT:-5002}"
       # false keeps tokens in the sign-in cookie, to show the cookie size problem (decisions D20).
       TestSite__ServerSideSessions: ${PQCIDP_SERVER_SIDE_SESSIONS:-true}
-    volumes: *secrets
+    volumes: *site-secrets
 
   api:
     build:

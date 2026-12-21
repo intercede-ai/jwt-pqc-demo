@@ -169,6 +169,8 @@ A relying party must never hold its identity provider's signing keys. Anyone who
 
 **Fix:** have the KeyTool write two stores. Mount the signing keys into `idp` only; mount the client secrets into `idp` and `site`.
 
+**Status: fixed on 21 December 2026** (decisions D30). The KeyTool writes an IdP store (`pqcidp-dev`: signing keys and client secrets) and a TestSite store (`pqcidp-site`: client secrets only, rebuilt from the IdP store on every `init`). `compose.yaml` mounts each into its own container only, and the TestSite loads only its own. The shared `UserSecretsId` build property, which made the TestSite and TestApi load the IdP's store when run locally, moved into the two projects that need one. Regression test: `SecurityReviewTests.R1_the_TestSite_cannot_read_the_IdP_signing_keys`.
+
 ### R2. The IdP takes its issuer from the request's `Host` header (low; high if deployed)
 
 The Host sets no `IssuerUri` (`Host/Program.cs:33`) and `AllowedHosts` is `*`. A request with `Host: evil.example` returned a discovery document with `issuer`, `jwks_uri` and `authorization_endpoint` all at `http://evil.example`. RSK derives the issuer it writes into tokens the same way; that was not tested.

@@ -23,7 +23,7 @@ Read before changing anything:
 From the brief, not negotiable:
 
 - **Test identities and test keys only.** No customer data, no production credentials.
-- **Never commit** seeds, private keys, client secrets, certificates with private keys, or tokens. Keys live in .NET user secrets (id `pqcidp-dev`), written by the KeyTool; tests use throwaway stores. `packages/local/*.nupkg` and `artifacts/` are git-ignored.
+- **Never commit** seeds, private keys, client secrets, certificates with private keys, or tokens. Keys live in two .NET user-secrets stores written by the KeyTool: `pqcidp-dev` for the IdP (signing keys, client secrets) and `pqcidp-site` for the TestSite (client secrets only). **Never give the TestSite or TestApi access to the IdP's store** (decisions D30). Tests use throwaway stores. `packages/local/*.nupkg` and `artifacts/` are git-ignored.
 - **No hand-made cryptography.** Use `System.Security.Cryptography.MLDsa`, Microsoft.IdentityModel and RSK. Test tokens are minted with Microsoft.IdentityModel and the stack's own keys.
 - **Never turn off** issuer, audience, lifetime or signature validation to make a test pass. A test that fails on a real limit records it as a finding (see tests 6 and 10).
 - **Nothing public.** The GitHub repository is private. Expose nothing to the internet before Phase 7, and not without review.
@@ -45,7 +45,7 @@ src/PqcIdp.Shared              PocRoutes (the route list), DevSecrets (secret na
 src/PqcIdp.Host                the IdP; Quickstart/ and Views/ adapted from RSK's sample
 src/PqcIdp.TestSite            Razor site: one OIDC scheme per route, Compare page, back-channel logout
 src/PqcIdp.TestApi             JWT API: one bearer scheme per route
-src/PqcIdp.KeyTool             init | list | rotate <alg> | withdraw <alg> [--store <path>]
+src/PqcIdp.KeyTool             init | list | rotate <alg> | withdraw <alg> [--store <folder>]
 src/PqcIdp.PlatformCheck       Phase 0 console check of ML-DSA support
 tests/PqcIdp.IntegrationTests  xUnit v3, black-box against throwaway compose stacks
 tests/PqcIdp.LegacyApi         API on the framework's default IdentityModel 8.19.2 (test 7)

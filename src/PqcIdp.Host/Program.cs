@@ -8,8 +8,9 @@ using PqcIdp.Shared;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// The shared store written by the KeyTool. In containers it is mounted read-only.
-builder.Configuration.AddUserSecrets(DevSecrets.UserSecretsId);
+// The IdP's own store, written by the KeyTool: signing keys and client secrets. In containers it
+// is mounted read-only into the IdP only; the TestSite has a separate store (security review R1).
+builder.Configuration.AddUserSecrets(DevSecrets.IdpStoreId);
 
 var routes = new PocRoutes(builder.Configuration);
 

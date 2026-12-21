@@ -56,7 +56,7 @@ The packages are not committed. Rebuild them after a fresh clone or a change to 
 
 ## Run it locally (Linux containers)
 
-After building the RSK packages (above), create the test keys and secrets once: the RS256 (RSA-2048) and RS384 (RSA-3072) certificates, the ML-DSA-65 and ML-DSA-87 keys, and the client secrets. They go into .NET user secrets, never into the repository. The KeyTool prints names only:
+After building the RSK packages (above), create the test keys and secrets once: the RS256 (RSA-2048) and RS384 (RSA-3072) certificates, the ML-DSA-65 and ML-DSA-87 keys, and the client secrets. They go into two .NET user-secrets stores, never into the repository: the IdP's store holds the signing keys and the client secrets, and the TestSite's store holds its client secrets only, so the site never has a signing key (decisions D30). The KeyTool prints names only:
 
 ```powershell
 dotnet run --project src/PqcIdp.KeyTool -- init
@@ -100,7 +100,7 @@ Stop it with:
 docker compose down
 ```
 
-The `compose.yaml` mounts the user-secrets folder from `%APPDATA%`, so it assumes Windows. On Linux or macOS, change that path to `~/.microsoft/usersecrets/pqcidp-dev`.
+The `compose.yaml` mounts the two user-secrets folders from `%APPDATA%`, so it assumes Windows. On Linux or macOS, set `PQCIDP_IDP_SECRETS_DIR` to `~/.microsoft/usersecrets/pqcidp-dev` and `PQCIDP_SITE_SECRETS_DIR` to `~/.microsoft/usersecrets/pqcidp-site`.
 
 ## Run the tests
 

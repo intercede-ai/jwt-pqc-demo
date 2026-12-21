@@ -9,7 +9,8 @@ using PqcIdp.TestSite.Measurements;
 using PqcIdp.TestSite.Sessions;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Configuration.AddUserSecrets(DevSecrets.UserSecretsId);
+// The TestSite's own store: its client secrets only. It never sees a signing key (security review R1).
+builder.Configuration.AddUserSecrets(DevSecrets.SiteStoreId);
 
 var routes = new PocRoutes(builder.Configuration);
 builder.Services.AddSingleton(routes);

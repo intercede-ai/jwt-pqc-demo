@@ -367,6 +367,13 @@ public sealed class Test08NoMlDsaPlatform(NoMlDsaStack noml, ITestOutputHelper o
     [InlineData("pqcidp-testapi")]
     public async Task T08b_starting_with_ML_DSA_configured_fails_with_a_clear_message(string image)
     {
+        // Each image gets the store compose gives its service: the IdP its own, the TestSite its own, the API none.
+        string[] secretsMount = image switch
+        {
+            "pqcidp-host" => ["-v", $"{Stack.IdpSecretsDir}:/home/app/.microsoft/usersecrets/{DevSecrets.IdpStoreId}:ro"],
+            "pqcidp-testsite" => ["-v", $"{Stack.SiteSecretsDir}:/home/app/.microsoft/usersecrets/{DevSecrets.SiteStoreId}:ro"],
+            _ => [],
+        };
         var sw = Stopwatch.StartNew();
         var result = await Shell.RunAsync("docker",
         [
@@ -376,7 +383,7 @@ public sealed class Test08NoMlDsaPlatform(NoMlDsaStack noml, ITestOutputHelper o
             "-e", $"Idp__Authority={Stack.Idp}",
             "-e", $"TestSite__BaseUrl={Stack.Site}",
             "-e", $"Api__BaseUrl={Stack.Api}",
-            "-v", $"{Stack.SecretsDir}:/home/app/.microsoft/usersecrets/pqcidp-dev:ro",
+            .. secretsMount,
             $"{image}:{NoMlDsaStack.Tag}",
         ], timeout: TimeSpan.FromSeconds(60));
 

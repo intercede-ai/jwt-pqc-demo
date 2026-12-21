@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- The TestSite's own store: client secrets only, never a signing key (decisions D30). -->
+    <UserSecretsId>pqcidp-site</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
     <!-- 8.25.0 reads AKP (ML-DSA) keys from a JWKS; the framework default (8.19.x) cannot (brief, section 3). -->

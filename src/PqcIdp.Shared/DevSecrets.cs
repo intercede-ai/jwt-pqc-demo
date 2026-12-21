@@ -1,12 +1,25 @@
 namespace PqcIdp.Shared;
 
 /// <summary>
-/// Names of the values the KeyTool writes to the shared .NET user-secrets store ("pqcidp-dev").
+/// The two .NET user-secrets stores the KeyTool writes, and the names of their values.
 /// The values themselves never go into the repository (brief, section 6).
 /// </summary>
 public static class DevSecrets
 {
-    public const string UserSecretsId = "pqcidp-dev";
+    /// <summary>
+    /// The IdP's store: the signing keys, and the client secrets it registers. Only the Host
+    /// reads it, and only the IdP container mounts it (security review R1).
+    /// </summary>
+    public const string IdpStoreId = "pqcidp-dev";
+
+    /// <summary>
+    /// The TestSite's store: its client secrets and nothing else. A relying party must never
+    /// hold its identity provider's signing keys (security review R1).
+    /// </summary>
+    public const string SiteStoreId = "pqcidp-site";
+
+    /// <summary>True for a value that belongs in the TestSite's store.</summary>
+    public static bool IsSiteValue(string name) => name.StartsWith("Clients:", StringComparison.Ordinal);
 
     /// <summary>Base64 PKCS#12 (no password) holding the RS256 signing certificate and its private key.</summary>
     public const string RsaSigningPfx = "SigningKeys:Rsa:Pfx";

@@ -1,5 +1,8 @@
-// Creates the POC's test keys and secrets and stores them in the shared .NET user-secrets
-// store. It never prints key material or secrets, and never writes inside the repository.
+// Creates the POC's test keys and secrets and stores them in two .NET user-secrets stores:
+//   the IdP's store ("pqcidp-dev"):       signing keys, and the client secrets it registers
+//   the TestSite's store ("pqcidp-site"): its client secrets only, copied from the IdP's store
+// The TestSite never gets a signing key (security review R1). The tool never prints key
+// material or secrets, and never writes inside the repository.
 //
 //   dotnet run --project src/PqcIdp.KeyTool -- init [--force]
 //     rsa      RS256 signing certificate (self-signed, RSA-2048, 1 year)
@@ -16,8 +19,9 @@
 //   dotnet run --project src/PqcIdp.KeyTool -- withdraw ML-DSA-65  (or RS384, ...)
 //     stop publishing the previous public key (brief, Phase 5 test 6)
 //
-// Existing values are kept unless --force is given. --store <path> uses another secrets.json
-// instead of the shared user-secrets store (the integration tests use a temporary one).
+// Existing values are kept unless --force is given. --store <folder> writes <folder>/idp/secrets.json
+// and <folder>/site/secrets.json instead of the user-secrets stores (the integration tests use
+// a temporary folder).
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -28,9 +32,15 @@ using PqcIdp.Shared;
 var command = args.FirstOrDefault() ?? "help";
 bool force = args.Contains("--force");
 var storeIndex = Array.IndexOf(args, "--store");
-var path = storeIndex >= 0 && storeIndex + 1 < args.Length
-    ? Path.GetFullPath(args[storeIndex + 1])
-    : PathHelper.GetSecretsPathFromSecretsId(DevSecrets.UserSecretsId);
+var storeFolder = storeIndex >= 0 && storeIndex + 1 < args.Length ? Path.GetFullPath(args[storeIndex + 1]) : null;
+// The IdP's store. Everything except "init" and "list" works on this one only.
+var path = storeFolder is null
+    ? PathHelper.GetSecretsPathFromSecretsId(DevSecrets.IdpStoreId)
+    : Path.Combine(storeFolder, "idp", "secrets.json");
+// The TestSite's store.
+var sitePath = storeFolder is null
+    ? PathHelper.GetSecretsPathFromSecretsId(DevSecrets.SiteStoreId)
+    : Path.Combine(storeFolder, "site", "secrets.json");
 
 switch (command)
 {
@@ -70,7 +80,18 @@ switch (command)
         }
 
         if (changed > 0) Save(path, secrets);
-        Console.WriteLine($"store     {path} ({changed} value(s) written)");
+        Console.WriteLine($"store     {path} (IdP: {changed} value(s) written)");
+
+        // The TestSite's store is rebuilt from the IdP's: the client secrets and nothing else,
+        // so a signing key can never end up in it (security review R1).
+        var site = new JsonObject();
+        foreach (var (name, value) in secrets.Where(kv => DevSecrets.IsSiteValue(kv.Key)))
+        {
+            site[name] = value!.GetValue<string>();
+        }
+        bool siteChanged = !JsonNode.DeepEquals(site, Load(sitePath));
+        if (siteChanged) Save(sitePath, site);
+        Console.WriteLine($"store     {sitePath} (TestSite: {site.Count} client secret(s), {(siteChanged ? "written" : "unchanged")})");
         return 0;
 
     case "rotate":
@@ -80,7 +101,7 @@ switch (command)
         var route = PocRoutes.AllDefined.FirstOrDefault(r => r.Algorithm == algorithm);
         if (route is null || algorithm is null)
         {
-            Console.Error.WriteLine("usage: KeyTool rotate|withdraw RS256|RS384|ML-DSA-65|ML-DSA-87 [--store <path>]");
+            Console.Error.WriteLine("usage: KeyTool rotate|withdraw RS256|RS384|ML-DSA-65|ML-DSA-87 [--store <folder>]");
             return 1;
         }
 
@@ -129,11 +150,14 @@ switch (command)
     }
 
     case "list":
-        foreach (var name in Load(path).Select(kv => kv.Key).Order()) Console.WriteLine(name);
+        Console.WriteLine($"IdP store ({path}):");
+        foreach (var name in Load(path).Select(kv => kv.Key).Order()) Console.WriteLine("  " + name);
+        Console.WriteLine($"TestSite store ({sitePath}):");
+        foreach (var name in Load(sitePath).Select(kv => kv.Key).Order()) Console.WriteLine("  " + name);
         return 0;
 
     default:
-        Console.WriteLine("usage: KeyTool init [--force] | list | rotate <alg> | withdraw <alg>   [--store <path>]");
+        Console.WriteLine("usage: KeyTool init [--force] | list | rotate <alg> | withdraw <alg>   [--store <folder>]");
         return command == "help" ? 0 : 1;
 }
 

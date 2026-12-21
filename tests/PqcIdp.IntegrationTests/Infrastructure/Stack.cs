@@ -29,8 +29,12 @@ public sealed class Stack : IAsyncDisposable
     public string ProxySite => $"http://localhost:{ProxySitePort}";
     public string TunedProxyApi => $"http://localhost:{TunedProxyApiPort}";
     public string TunedProxySite => $"http://localhost:{TunedProxySitePort}";
+    /// <summary>Temporary folder the KeyTool writes this stack's two stores into (--store).</summary>
     public string SecretsDir { get; }
-    public string SecretsFile => Path.Combine(SecretsDir, "secrets.json");
+    /// <summary>The IdP's store: signing keys and client secrets. Mounted into the IdP only.</summary>
+    public string IdpSecretsDir => Path.Combine(SecretsDir, "idp");
+    /// <summary>The TestSite's store: client secrets only. Mounted into the TestSite only.</summary>
+    public string SiteSecretsDir => Path.Combine(SecretsDir, "site");
     public bool Proxy { get; }
 
     private readonly Dictionary<string, string> _env;
@@ -50,7 +54,8 @@ public sealed class Stack : IAsyncDisposable
             ["PQCIDP_PROXY_SITE_PORT"] = ProxySitePort.ToString(),
             ["PQCIDP_TUNED_PROXY_API_PORT"] = TunedProxyApiPort.ToString(),
             ["PQCIDP_TUNED_PROXY_SITE_PORT"] = TunedProxySitePort.ToString(),
-            ["PQCIDP_SECRETS_DIR"] = SecretsDir,
+            ["PQCIDP_IDP_SECRETS_DIR"] = IdpSecretsDir,
+            ["PQCIDP_SITE_SECRETS_DIR"] = SiteSecretsDir,
             ["PQCIDP_TAG"] = tag,
             ["PQCIDP_ENABLE_MLDSA"] = enableMlDsa ? "true" : "false",
         };
@@ -84,12 +89,15 @@ public sealed class Stack : IAsyncDisposable
     {
         await KeyToolBuild.Value;
         return (await Shell.RunAsync("dotnet",
-            ["run", "--no-build", "--project", "src/PqcIdp.KeyTool", "--", .. args, "--store", SecretsFile]))
+            ["run", "--no-build", "--project", "src/PqcIdp.KeyTool", "--", .. args, "--store", SecretsDir]))
             .EnsureSuccess("KeyTool " + string.Join(' ', args));
     }
 
-    /// <summary>The stack's test keys and secrets, as the KeyTool wrote them.</summary>
-    public JsonObject ReadSecrets() => (JsonNode.Parse(File.ReadAllText(SecretsFile)) as JsonObject)!;
+    /// <summary>The IdP's store, as the KeyTool wrote it: the stack's test keys and client secrets.</summary>
+    public JsonObject ReadSecrets() => (JsonNode.Parse(File.ReadAllText(Path.Combine(IdpSecretsDir, "secrets.json"))) as JsonObject)!;
+
+    /// <summary>The TestSite's store, as the KeyTool wrote it.</summary>
+    public JsonObject ReadSiteSecrets() => (JsonNode.Parse(File.ReadAllText(Path.Combine(SiteSecretsDir, "secrets.json"))) as JsonObject)!;
 
     public async Task RestartAsync(string service)
     {

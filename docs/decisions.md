@@ -101,7 +101,7 @@ It prints names, thumbprints and expiry dates only, never values, and keeps exis
 
 The Host loads the certificate with `EphemeralKeySet`, so on Windows the private key is not written to the machine's key store. The containers mount the store read-only. Nothing is baked into an image, and nothing is written into the repository.
 
-Sharing one store across the IdP and its clients is a convenience of a single-machine POC, not a design for production.
+Sharing one store across the IdP and its clients is a convenience of a single-machine POC, not a design for production. **Superseded by D30 on 2026-12-21:** the TestSite now has its own store.
 
 ## D14. IdP pages adapted from RSK's interactive quickstart (Phase 2, 2026-12-18)
 
@@ -196,7 +196,7 @@ The TestSite's home page shows ML-DSA support for all three apps. The TestApi al
 | `pqcidp-test-rotation` | 6101–6103 | `aspnet:10.0-resolute` | test 6 (restarts the IdP and API) |
 | `pqcidp-test-noml` | 6201–6203 | `aspnet:10.0` (OpenSSL 3.0), RS256 only | test 8 |
 
-Each stack gets **its own throwaway keys**: the KeyTool (new `--store` option) writes a temporary `secrets.json`, which is mounted read-only into that stack and deleted afterwards. The developer stack and the developer's user secrets are never touched. Stacks are removed at the end. Set `PQCIDP_KEEP_STACKS=1` to keep them for inspection.
+Each stack gets **its own throwaway keys**: the KeyTool (new `--store` option) writes temporary stores (since D30: `idp/secrets.json` and `site/secrets.json` under one temporary folder), which are mounted read-only into that stack and deleted afterwards. The developer stack and the developer's user secrets are never touched. Stacks are removed at the end. Set `PQCIDP_KEEP_STACKS=1` to keep them for inspection.
 
 The tests drive the apps over HTTP with a small browser emulator (`Infrastructure/Browser.cs`). It follows redirects, submits the auto-posting forms that ASP.NET Core and RSK emit, fills RSK's login form, and follows the logged-out page's redirect link and sign-out iframe. It keeps cookies keyed by host, as browsers do for `localhost`. .NET's `CookieContainer` will not send `Secure` cookies over plain HTTP, so it cannot be used. Raw tokens for tests 2–6 come from the same code flow with PKCE and client secret, with the redirect back to the TestSite intercepted to take the code.
 
@@ -242,3 +242,16 @@ James added an RSA-3072 JWT test to the brief during Phase 5 (brief, addendum). 
 - The key comes from an X.509 certificate (`SigningKeys:Rsa3072:Pfx`, created by `KeyTool init`), like the RS256 key, so its JWKS entry carries `x5c`. It is registered after the RS256 certificate, so RS256 stays the default.
 - It is a classical route: it stays enabled when `Pqc:EnableMlDsa=false`.
 - The Compare page, the Home page buttons, the TestApi schemes and tests 1–5, 8 and 10 all pick it up from the shared route list. Test 4's cross-algorithm matrix is now 4×4.
+
+## D30. Two secrets stores: the TestSite never holds a signing key (security review R1, 2026-12-21)
+
+The security review found that the TestSite container could read the IdP's private signing keys, because D13's single store was mounted into both containers and the TestSite loaded all of it. A relying party must never hold its identity provider's signing keys: whoever compromises the site could mint tokens for any user.
+
+- **IdP store**, user-secrets id `pqcidp-dev` (unchanged, so existing developer keys keep working): the signing keys, and the client secrets the IdP registers. Read by the Host only; mounted into the `idp` container only (`PQCIDP_IDP_SECRETS_DIR`).
+- **TestSite store**, user-secrets id `pqcidp-site`: the client secrets and nothing else. Read by the TestSite only; mounted into the `site` container only (`PQCIDP_SITE_SECRETS_DIR`).
+- `KeyTool init` rebuilds the TestSite store from the IdP store's client secrets on every run, so nothing else can end up in it. `rotate` and `withdraw` touch the IdP store only. `--store <folder>` now names a folder, which receives `idp/secrets.json` and `site/secrets.json`.
+- `UserSecretsId` moved from `src/Directory.Build.props` into the Host and TestSite projects. Set for every project, it made the TestSite and TestApi load the IdP's store automatically when run locally in the Development environment.
+- The TestApi has no store and no mount, as before.
+- Regression test: `SecurityReviewTests.R1_the_TestSite_cannot_read_the_IdP_signing_keys` checks the two stores and what each running container can see.
+
+After pulling this change, run `KeyTool init` once: it keeps the existing keys and creates the TestSite's store.

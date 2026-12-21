@@ -2,6 +2,8 @@
   <PropertyGroup>
     <!-- The adapted RSK quickstart UI predates nullable reference types. -->
     <Nullable>disable</Nullable>
+    <!-- The IdP's store: signing keys and client secrets (decisions D30). -->
+    <UserSecretsId>pqcidp-dev</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Open.IdentityServer" />
