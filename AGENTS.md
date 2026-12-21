@@ -16,6 +16,7 @@ Read before changing anything:
 | [docs/decisions.md](docs/decisions.md) | Every non-obvious choice, D1 onwards, with the reason |
 | [docs/results.md](docs/results.md) | Evidence from actual runs, the run history and the recommendation |
 | [README.md](README.md) | Build, run and test commands |
+| [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Audit of 21 December 2026 against RFC 9964 and PR #195. Findings R1 to R3 are open defects in our code; do not reintroduce them, and update the review when one is fixed |
 
 ## Rules
 

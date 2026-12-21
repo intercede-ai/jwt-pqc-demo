@@ -5,6 +5,7 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 - [docs/brief.md](docs/brief.md): the handoff brief this work follows
 - [docs/decisions.md](docs/decisions.md): choices made and why
 - [docs/results.md](docs/results.md): evidence from the test runs
+- [SECURITY-REVIEW.md](SECURITY-REVIEW.md): audit against RFC 9964 and PR #195, with findings to fix before this leaves `localhost`
 
 ## Depends on an unmerged RSK pull request
 
