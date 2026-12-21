@@ -26,6 +26,8 @@
 
 R1, R2 and R3 were each confirmed on the running stack. The remaining findings (R6 to R17) are low or informational.
 
+**R1, R2 and R3 are defects in this repository, not in RSK or in PR #195** (section 5, "Whose defects these are"). There is nothing in them to report to RSK.
+
 Nothing in this review has been reported to RSK or to the pull request's author (brief, section 8).
 
 ## 2. Scope and method
@@ -146,6 +148,18 @@ The POC is not exposed: the Host builds its previous ML-DSA key as an `MlDsaSecu
 ## 5. Findings in this repository
 
 Severity is given for the POC as it runs today, bound to `localhost`. "If deployed" means run as is on a network.
+
+### Whose defects these are
+
+| # | Defect | Whose | Why |
+|---|---|---|---|
+| R1 | TestSite can read the IdP's signing keys | Ours | `compose.yaml` mounts one secrets file into both containers and the TestSite loads all of it. RSK plays no part |
+| R2 | Issuer follows the `Host` header | Our configuration, on top of a documented RSK default | See below |
+| R3 | Open redirect in the sign-in link | Ours | The weak check is in the TestSite's own code. RSK's login page uses ASP.NET Core's `Url.IsLocalUrl` and is not affected |
+
+R2 is the only one that involves RSK's behaviour, and that behaviour is design, not a bug. RSK's options reference (`docs/reference/options.rst` in the pinned source) says of `IssuerUri`: "It is recommended to not set this property, which infers the issuer name from the host name that is used by the clients." That design relies on the deployer restricting which host names the server answers to. This repository left `AllowedHosts` at `*`, the ASP.NET template default, so the IdP answers to any name. The fix belongs in our Host project.
+
+The only finding in this review that concerns RSK's code is P1 (section 4), which is in PR #195 and does not affect this POC.
 
 ### R1. The TestSite container can read the IdP's private signing keys (medium; high if deployed)
 
