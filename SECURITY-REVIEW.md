@@ -179,6 +179,8 @@ On `localhost` nothing can exploit this. Behind a proxy or load balancer it allo
 
 **Fix:** set `options.IssuerUri` from `Idp:Authority`, and set `AllowedHosts` to the real host name in all three apps. Add forwarded-header handling when a proxy is introduced.
 
+**Status: fixed on 21 December 2026** (decisions D31). The Host sets `IssuerUri` from `Idp:Authority`, and `AllowedHosts` is `localhost` in all three apps, so another host name gets 400. Still open for a deployment: RSK builds the endpoint addresses in the discovery document from the request's host and port, so forwarded-header handling is needed behind a proxy. Regression test: `SecurityReviewTests.R2_the_issuer_is_fixed_and_unknown_host_names_are_refused`.
+
 ### R3. Open redirect in the TestSite's sign-in link (low; medium if deployed)
 
 `/signin/{suffix}` accepts a `returnUrl` that starts with `/` but not `//` or `/\` (`TestSite/Program.cs:145`). A tab character defeats the check: browsers remove tabs from URLs, so `/<tab>/host` becomes `//host`.

@@ -30,9 +30,16 @@ var rsaCertificate = X509CertificateLoader.LoadPkcs12(
 
 builder.Services.AddControllersWithViews();
 
+// The IdP's one public address. RSK otherwise infers the issuer from each request's Host
+// header, so a request naming another host got a discovery document, and tokens, for that
+// host (security review R2). AllowedHosts in appsettings.json refuses other host names too.
+var issuer = builder.Configuration["Idp:Authority"]?.TrimEnd('/')
+    ?? throw new InvalidOperationException("Idp:Authority is not configured.");
+
 var identityServer = builder.Services
     .AddIdentityServer(options =>
     {
+        options.IssuerUri = issuer;
         options.Events.RaiseErrorEvents = true;
         options.Events.RaiseFailureEvents = true;
         options.Events.RaiseInformationEvents = true;

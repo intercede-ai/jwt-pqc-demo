@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
 using PqcIdp.IntegrationTests.Infrastructure;
 using PqcIdp.Shared;
 
@@ -36,6 +39,43 @@ public sealed class SecurityReviewTests(MainStack main, ITestOutputHelper output
         Assert.Empty(apiSees);
 
         Report.Write("R1", new { idpContainerStores = idpSees, siteContainerStores = siteSees, siteStoreValues = siteStore.Count, signingKeysVisibleToSite = 0, apiContainerStores = apiSees }, output);
+    }
+
+    // R2. The IdP took its issuer from each request's Host header and answered to any host name.
+    [Fact]
+    public async Task R2_the_issuer_is_fixed_and_unknown_host_names_are_refused()
+    {
+        using var http = new HttpClient();
+        const string Discovery = "/.well-known/openid-configuration";
+
+        var normal = await http.GetFromJsonAsync<JsonElement>(Stack.Idp + Discovery);
+        Assert.Equal(Stack.Idp, normal.GetProperty("issuer").GetString());
+
+        // A host name that passes the filter, on a port the IdP is not published at: the issuer
+        // must not follow it. (Before the fix it became http://localhost:9.)
+        using (var request = new HttpRequestMessage(HttpMethod.Get, Stack.Idp + Discovery))
+        {
+            request.Headers.Host = "localhost:9";
+            using var response = await http.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var doc = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(Stack.Idp, doc.GetProperty("issuer").GetString());
+        }
+
+        // Another host name: refused by all three apps, and not echoed back.
+        var refused = new List<object>();
+        foreach (var url in new[] { Stack.Idp + Discovery, Stack.Site + "/", Stack.Api + "/" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Host = "evil.example";
+            using var response = await http.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(HttpStatusCode.BadRequest == response.StatusCode, $"{url} with Host: evil.example returned {(int)response.StatusCode}");
+            Assert.DoesNotContain("evil.example", body);
+            refused.Add(new { url, status = (int)response.StatusCode });
+        }
+
+        Report.Write("R2", new { issuer = normal.GetProperty("issuer").GetString(), forgedHost = "evil.example", refused }, output);
     }
 
     private async Task<List<string>> ContainerLinesAsync(string service, string command) =>

@@ -102,6 +102,7 @@ Each of these cost time once. The decision number has the detail.
 - With OIDC `AuthenticationMethod = FormPost`, signing out the cookie **with** properties makes its 302 win over the OIDC form, and the IdP never sees the sign-out. Sign out the cookie without properties (D18). This was our bug, not RSK's.
 - With the server-side ticket store, the cookie sign-out deletes the ticket and the `id_token_hint` with it. `/signout` passes the id token through `HttpContext.Items` to `OnRedirectToIdentityProviderForSignOut` (D20).
 - ASP.NET Core 9+ uses **PAR** automatically against RSK. Expect it in logs.
+- The IdP's issuer is fixed (`IssuerUri` from `Idp:Authority`) and all three apps answer only to the host name in `AllowedHosts` (`localhost`). `127.0.0.1` gets 400. Do not set `AllowedHosts` back to `*` (D31).
 - JwtBearer rejects the **first** request with an unknown `kid` and only then refreshes the JWKS, at most once per `RefreshInterval` (5 min default). Withdrawn keys keep validating until the API's cache refreshes (12 h default). Both are findings in test 6, for RSA and ML-DSA alike (D25).
 - `Microsoft.AspNetCore.*` cookie and antiforgery errors after recreating containers are expected: data protection keys are in memory (D16).
 

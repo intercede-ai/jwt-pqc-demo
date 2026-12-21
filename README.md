@@ -78,7 +78,7 @@ Then start the IdP, TestSite and TestApi:
 docker compose up --build -d
 ```
 
-Browse to http://localhost:5002, choose an algorithm, and sign in as `alice` (password `alice`) or `bob` (password `bob`), the test users from RSK's quickstart, or `carol` (password `carol`), who has an enterprise-sized claim set. The IdP is on port 5001 and the API on port 5003, bound to this machine only.
+Browse to http://localhost:5002 (use `localhost`; the apps refuse `127.0.0.1` and any other host name, decisions D31), choose an algorithm, and sign in as `alice` (password `alice`) or `bob` (password `bob`), the test users from RSK's quickstart, or `carol` (password `carol`), who has an enterprise-sized claim set. The IdP is on port 5001 and the API on port 5003, bound to this machine only.
 
 The **Compare** page puts RS256, ML-DSA-65 and ML-DSA-87 side by side. Use its links to sign in through each algorithm in turn; after the first sign-in, the IdP signs you straight in.
 

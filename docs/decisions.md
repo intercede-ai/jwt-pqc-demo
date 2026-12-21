@@ -255,3 +255,13 @@ The security review found that the TestSite container could read the IdP's priva
 - Regression test: `SecurityReviewTests.R1_the_TestSite_cannot_read_the_IdP_signing_keys` checks the two stores and what each running container can see.
 
 After pulling this change, run `KeyTool init` once: it keeps the existing keys and creates the TestSite's store.
+
+## D31. A fixed issuer, and host names restricted to `localhost` (security review R2, 2026-12-21)
+
+The security review found that a request with `Host: evil.example` got back a discovery document naming `http://evil.example` as issuer, key address and endpoints. RSK infers the issuer from the request's host unless `IssuerUri` is set, and recommends leaving it unset; that relies on the deployer restricting host names, and all three apps had `AllowedHosts: "*"`.
+
+- The Host sets `options.IssuerUri` from `Idp:Authority`, the same setting the TestSite and TestApi already use to find and validate the IdP. The POC has one known address, so there is nothing to infer.
+- `AllowedHosts` is `localhost` in the Host, TestSite and TestApi. ASP.NET Core answers any other host name with 400. **Browse to `localhost`, not `127.0.0.1`**, which is now refused. A deployment sets `AllowedHosts` to its real name.
+- Two layers on purpose: the filter stops forged host names, and the fixed issuer holds even for a host name that passes the filter.
+- Not changed: RSK still builds the endpoint addresses in the discovery document from the request's host and port. With the host name restricted, only the port can vary. Behind a proxy, add forwarded-header handling so those addresses are the public ones.
+- Regression test: `SecurityReviewTests.R2_the_issuer_is_fixed_and_unknown_host_names_are_refused`.
