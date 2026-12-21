@@ -6,6 +6,14 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 - [docs/decisions.md](docs/decisions.md): choices made and why
 - [docs/results.md](docs/results.md): evidence from the test runs
 
+## Depends on an unmerged RSK pull request
+
+ML-DSA signing comes from **[RockSolidKnowledge/Open.IdentityServer pull request #195](https://github.com/RockSolidKnowledge/Open.IdentityServer/pull/195)**, "Support ML-DSA signing keys", by an external contributor. It is **not merged**: as of 21 December 2026 it is open against RSK's `release/4.0` branch, and no released Open.IdentityServer package supports ML-DSA.
+
+This project depends on that pull request being accepted and shipped in an RSK release (expected to be 4.0). Until then it builds RSK from the pull request's head commit (`ebb042a9`), pinned as a submodule, into local packages versioned `4.0.0-pqc.N` ([decisions D4 and D7](docs/decisions.md)). Do not use it in production on that basis.
+
+If the pull request changes, is merged or is withdrawn, update the submodule pin, bump `RskVersion` in `Directory.Packages.props`, rebuild with `eng/build-rsk.ps1` and rerun the tests. Once a release includes ML-DSA, switch to the published package.
+
 ## Status
 
 | Phase | State |
