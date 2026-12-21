@@ -23,7 +23,7 @@ Read before changing anything:
 From the brief, not negotiable:
 
 - **Test identities and test keys only.** No customer data, no production credentials.
-- **Never commit** seeds, private keys, client secrets, certificates with private keys, or tokens. Keys live in two .NET user-secrets stores written by the KeyTool: `pqcidp-dev` for the IdP (signing keys, client secrets) and `pqcidp-site` for the TestSite (client secrets only). **Never give the TestSite or TestApi access to the IdP's store** (decisions D30). Tests use throwaway stores. `packages/local/*.nupkg` and `artifacts/` are git-ignored.
+- **Never commit** seeds, private keys, client secrets, certificates with private keys, or tokens. The single exception is the published all-zero test seed in RFC 9964's examples under `tests/PqcIdp.Rfc9964Tests/Vectors` (decisions D33); add no other key material there. Keys live in two .NET user-secrets stores written by the KeyTool: `pqcidp-dev` for the IdP (signing keys, client secrets) and `pqcidp-site` for the TestSite (client secrets only). **Never give the TestSite or TestApi access to the IdP's store** (decisions D30). Tests use throwaway stores. `packages/local/*.nupkg` and `artifacts/` are git-ignored.
 - **No hand-made cryptography.** Use `System.Security.Cryptography.MLDsa`, Microsoft.IdentityModel and RSK. Test tokens are minted with Microsoft.IdentityModel and the stack's own keys.
 - **Never turn off** issuer, audience, lifetime or signature validation to make a test pass. A test that fails on a real limit records it as a finding (see tests 6 and 10).
 - **Nothing public.** The GitHub repository is private. Expose nothing to the internet before Phase 7, and not without review.
@@ -49,6 +49,8 @@ src/PqcIdp.KeyTool             init | list | rotate <alg> | withdraw <alg> [--st
 src/PqcIdp.PlatformCheck       Phase 0 console check of ML-DSA support
 tests/PqcIdp.IntegrationTests  xUnit v3, black-box against throwaway compose stacks
 tests/PqcIdp.LegacyApi         API on the framework's default IdentityModel 8.19.2 (test 7)
+tests/PqcIdp.Rfc9964Tests      known-answer tests against RFC 9964 Appendix A.1; no Docker needed
+eng/test-rfc9964.ps1 / .sh     the same tests inside sdk:10.0-resolute (OpenSSL)
 ```
 
 ## Routes
@@ -72,7 +74,8 @@ Exact commands are in the README. In short:
 2. `./eng/build-rsk.ps1` builds RSK in `sdk:10.0-resolute` (runs RSK's own tests) into `packages/local`. Needed after a clone or a pin change.
 3. `dotnet run --project src/PqcIdp.KeyTool -- init` creates the developer keys and secrets.
 4. `docker compose up --build -d`: IdP 5001, site 5002, API 5003 (proxy profile adds 5004 to 5007).
-5. `dotnet test tests/PqcIdp.IntegrationTests`: about 11 minutes, 35 tests, own stacks on 6001 to 6203. `PQCIDP_KEEP_STACKS=1` keeps them for inspection (their temporary secrets are still deleted).
+5. `dotnet test tests/PqcIdp.Rfc9964Tests` (seconds, 24 tests) and `./eng/test-rfc9964.ps1` for the same in the Linux image. Run both after any change to the .NET, IdentityModel or base-image versions.
+6. `dotnet test tests/PqcIdp.IntegrationTests`: about 11 minutes, 35 tests, own stacks on 6001 to 6203. `PQCIDP_KEEP_STACKS=1` keeps them for inspection (their temporary secrets are still deleted).
 
 `dotnet build PqcIdp.slnx` builds everything. Warnings are errors.
 
@@ -134,7 +137,6 @@ Each of these cost time once. The decision number has the detail.
 
 - **Test 9 (back-channel logout) failed once** in a full run (run 3, cause unknown; it has passed in every other run). It now reports whether the sign-out iframe was loaded. If it fails again, keep the stack (`PQCIDP_KEEP_STACKS=1`) and read the `idp` and `site` logs before changing anything.
 - **ML-KEM is not used or tested.** The POC signs tokens with ML-DSA and has no TLS. Do not describe it as quantum-safe end to end: logout tokens, the IdP's validation of its own tokens and key distribution still rest on classical cryptography (review R4).
-- The RFC 9964 known-answer checks (review section 3.2) were run from a scratch program that is not in the repository.
 - Not tested: IIS and http.sys limits, Windows Server 2025 hosting, browsers other than the built-in one, and a screen-reader pass.
 - The whole project depends on [RSK PR #195](https://github.com/RockSolidKnowledge/Open.IdentityServer/pull/195), still unmerged (README, "Depends on an unmerged RSK pull request"). RSK 4.0 has no release date. If the PR moves, update the submodule pin, bump `RskVersion`, rebuild and rerun everything, and update that README section's date and state.
 - Open questions for James are in the brief, section 9.

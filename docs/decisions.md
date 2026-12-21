@@ -274,3 +274,14 @@ The security review found an open redirect: `/signin/{suffix}?returnUrl=/%09/hos
 - An address that fails the check is replaced by `/Session`; the sign-in itself still goes ahead.
 - Use `LocalUrl.IsLocal` for any future return address. Do not write another ad hoc check.
 - Regression tests: `SecurityReviewTests.R3_*` (tab, line feed, carriage return, `//`, backslash, absolute URL, and a local page that must still work).
+
+## D33. RFC 9964's examples as permanent tests, and the one seed in the repository (2026-12-21)
+
+The security review checked the cryptographic libraries against RFC 9964's published examples with a scratch program. James asked for that to become a permanent test, so that a change of .NET, Microsoft.IdentityModel or base image that breaks conformance fails a test, and so that the claim "tested against the RFC's vectors" can be rerun from a clone.
+
+- `tests/PqcIdp.Rfc9964Tests`: 8 tests for each of ML-DSA-44, -65 and -87 (K1 to K8, the numbering of SECURITY-REVIEW.md section 3.2). It references Microsoft.IdentityModel only, at the versions the apps resolve. It needs no Docker, no RSK packages and no network, and skips with the reason where ML-DSA is not supported.
+- `eng/test-rfc9964.ps1` runs the same tests in `sdk:10.0-resolute`. Both runs matter: on Windows .NET uses Windows' cryptography, and in the containers it uses OpenSSL.
+- **The vectors are committed** under `tests/PqcIdp.Rfc9964Tests/Vectors`, extracted from the RFC's text with only the line wrapping removed. `NOTICE.md` there records the source, the text's SHA-256 and the IETF Trust's licence legend.
+- **They include the RFC's all-zero 32-byte test seed.** The brief says never to commit seeds (section 6). James decided this one is acceptable: it is published test data, protects nothing, and is needed to show that the public key is derived correctly. It is the only key material in the repository, and no other may be added. A secrets scanner may flag these files; that is expected.
+- **One `SYSLIB5006` suppression**, around a single call to `MLDsa.VerifyPreHash` in test K3. The API is experimental in .NET 10. The call exists only to show that the RFC's signature does not verify as HashML-DSA (RFC 9964, section 7.2). The suppression covers that statement only, in a test, as the brief allows (section 6).
+- Whether signing is randomized is written to the test output, not asserted: RFC 9964 allows both forms.

@@ -77,7 +77,9 @@ RFC 9964 §7 also points to RFC 9881 on randomized versus deterministic signing.
 
 ### 3.2 The known-answer checks
 
-A scratch console program (not in the repository) took the three JOSE examples from RFC 9964 Appendix A.1 and ran these checks for ML-DSA-44, -65 and -87 with .NET 10.0.16 and Microsoft.IdentityModel 8.25.0, the versions the POC uses:
+**Now in the repository.** These checks are the test project `tests/PqcIdp.Rfc9964Tests`, with the RFC's examples under its `Vectors` folder (decisions D33). Run them with `dotnet test tests/PqcIdp.Rfc9964Tests` on the host and `./eng/test-rfc9964.ps1` in the Linux image. As tests they are 8 per parameter set, 24 in all, covering the same checks; 24 of 24 pass on both platforms. The rest of this section describes the first run, made during the review.
+
+A scratch console program (not in the repository at the time) took the three JOSE examples from RFC 9964 Appendix A.1 and ran these checks for ML-DSA-44, -65 and -87 with .NET 10.0.16 and Microsoft.IdentityModel 8.25.0, the versions the POC uses:
 
 | Check | What it shows |
 |---|---|
@@ -97,7 +99,7 @@ A scratch console program (not in the repository) took the three JOSE examples f
 
 The chain of evidence for the IdP's own tokens: IdentityModel's verifier accepts the RFC's vectors (K4), and that same verifier accepts the IdP's tokens in the TestApi (integration tests 1 to 6). The IdP's tokens were not separately checked with a raw .NET call.
 
-**Recommendation:** keep this program as a permanent test, so a library upgrade that breaks conformance fails the build.
+**Recommendation:** keep this program as a permanent test, so a library upgrade that breaks conformance fails the build. **Done on 21 December 2026.**
 
 ### 3.3 The running IdP's key set
 
@@ -262,7 +264,7 @@ The safe defaults are right where it matters: `RequireHttpsMetadata` is `true` u
 - ML-KEM, and post-quantum TLS generally, were not tested: the POC has no TLS (R4).
 - Not exercised: ML-DSA certificates (P5), client assertions and request objects signed with ML-DSA (P3), the hybrid and implicit flows (P2), IIS, http.sys and Windows Server hosting.
 - Findings marked "from reading the code" (P1, R9, R16) were not reproduced.
-- The RFC 9964 check program is not in the repository, so section 3.2 cannot yet be rerun from a clone.
+- The RFC 9964 checks cover the libraries, not the IdP's own tokens directly; the chain of evidence is in section 3.2.
 
 ## 8. Recommended actions
 
@@ -279,7 +281,7 @@ Before the POC runs anywhere but `localhost` (Phase 7 at the latest):
 
 Worth doing now, because they are cheap:
 
-6. Add the RFC 9964 known-answer checks as a permanent test (section 3.2).
+6. Add the RFC 9964 known-answer checks as a permanent test (section 3.2). **Done on 21 December 2026.**
 7. State the limit in R4 in `docs/results.md`, next to the recommendation.
 8. Use thumbprint key ids (R9) and prune the session index (R8).
 

@@ -107,6 +107,16 @@ The `compose.yaml` mounts the two user-secrets folders from `%APPDATA%`, so it a
 
 ## Run the tests
 
+The quick check first: the libraries that do the ML-DSA work, against the published examples in RFC 9964, Appendix A.1. It takes a few seconds. The first command uses Windows' own cryptography and needs no Docker; the second runs the same tests in the Linux image the containers use.
+
+```powershell
+dotnet test tests/PqcIdp.Rfc9964Tests
+```
+
+```powershell
+./eng/test-rfc9964.ps1
+```
+
 The integration tests cover the brief's Phase 5 tests 1 to 10 against real containers, plus regression tests for the defects the security review found. They need Docker, and the RSK packages built as above. The tests make their own throwaway keys and start their own stacks on ports 6001 to 6203, so the developer stack on 5001 to 5007 can keep running.
 
 ```powershell

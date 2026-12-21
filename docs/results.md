@@ -353,7 +353,7 @@ The cryptography is done by .NET 10.0.16 (`System.Security.Cryptography.MLDsa`) 
 
 | Reference | What it defines | What was checked | Result |
 |---|---|---|---|
-| RFC 9964, Appendix A.1, Figures 3, 4 and 5 | Known-answer examples for ML-DSA-44, ML-DSA-65 and ML-DSA-87: an all-zero 32-byte seed, the public key and key id it yields, and a signed JWS | 23 checks for each parameter set | 69 of 69 on Windows; 69 of 69 on Linux |
+| RFC 9964, Appendix A.1, Figures 3, 4 and 5 | Known-answer examples for ML-DSA-44, ML-DSA-65 and ML-DSA-87: an all-zero 32-byte seed, the public key and key id it yields, and a signed JWS | 8 tests for each parameter set, 24 in all (`tests/PqcIdp.Rfc9964Tests`) | 24 of 24 on Windows; 24 of 24 on Linux |
 | RFC 9964 §4 | The private key is the 32-byte seed | The public keys .NET derives from the RFC's seed equal the RFC's (1,312, 1,952 and 2,592 bytes); a 31-byte seed is refused | Met |
 | RFC 9964 §5, with FIPS 204 Algorithm 2 | Pure ML-DSA signatures with an empty context string | The RFC's signatures verify as pure ML-DSA with an empty context, and fail with any other context or as HashML-DSA. Tokens signed through the same call RSK uses verify the same way | Met |
 | RFC 9964 §6, with RFC 7638 | Key thumbprint over `alg`, `kty`, `pub` | Computed thumbprints equal the RFC's key ids: `T4xl70S7MT6Zeq6r9V9fPJGVn76wfnXJ21-gyo0Gu6o`, `Suiu29qbfuaBaR4Ats-c6XQBePB_OpAxAwcTR_0KXVM`, `tRn1JNIkgMsABVQBlXeDHxAIcclh-2IX0UdDEzPt5XU` | Met |
@@ -362,7 +362,17 @@ The cryptography is done by .NET 10.0.16 (`System.Security.Cryptography.MLDsa`) 
 | RFC 9881 (cited by RFC 9964 §7) | Prefers randomized ("hedged") signing | Two signatures over the same input differ on both platforms | Randomized |
 | OpenID Connect Token Hash Algorithm Implementer's Guide 1.0, draft 00 | Hash claims for ML-DSA: SHAKE256, 64 bytes | The construction PR #195 uses, computed independently, gives the draft's example value `sB_U72jyb0WgtX8TsVoqJnm6CD295W9gfSDRxkilB3I` | Matches |
 
-The check program was a scratch program and is not in the repository, so this table cannot yet be rerun from a clone. The integration tests below can.
+These checks are in the repository as `tests/PqcIdp.Rfc9964Tests`, with the RFC's three examples under its `Vectors` folder (decisions D33). They take a few seconds and need no Docker on Windows:
+
+```powershell
+dotnet test tests/PqcIdp.Rfc9964Tests
+```
+
+```powershell
+./eng/test-rfc9964.ps1
+```
+
+The second command runs them in `sdk:10.0-resolute`, where ML-DSA comes from OpenSSL 3.5.5, as it does in the POC's containers. Run on 21 December 2026: 24 of 24 on Windows 11 and 24 of 24 in the Linux image. Changing one character of a published signature made the two signature tests fail, so the tests do detect a wrong answer. The checks were first run that day from a scratch program during the security review, as 23 individual checks per parameter set (69 of 69 on each platform); the test project covers the same checks.
 
 ### End to end
 

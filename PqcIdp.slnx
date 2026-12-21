@@ -10,5 +10,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/PqcIdp.IntegrationTests/PqcIdp.IntegrationTests.csproj" />
     <Project Path="tests/PqcIdp.LegacyApi/PqcIdp.LegacyApi.csproj" />
+    <Project Path="tests/PqcIdp.Rfc9964Tests/PqcIdp.Rfc9964Tests.csproj" />
   </Folder>
 </Solution>
