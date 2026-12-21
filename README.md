@@ -28,7 +28,7 @@ git config --global core.longpaths true
 ```
 
 ```powershell
-git clone --recurse-submodules <repository url>
+git clone --recurse-submodules https://github.com/intercede-ai/jwt-pqc-demo.git
 ```
 
 In an existing clone, fetch it with:
