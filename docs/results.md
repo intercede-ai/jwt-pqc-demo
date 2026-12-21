@@ -243,7 +243,7 @@ Accessibility checks and gaps: see decisions D22. Not tested: other browsers (Fi
 
 ### How it was run
 
-`dotnet test tests/PqcIdp.IntegrationTests` on the Windows 11 development host. The suite builds the images and starts three throwaway container stacks, each with its own test keys (decisions D24). Final run: **26 tests, 26 passed, 0 failed**, about 10 minutes including image builds (test 6 now runs for ML-DSA-65 and RSA-3072; run 4 below). The first run had 3 failures: two were real findings, now built into the tests (test 6: the first call after rotation; test 10: nginx limits), and one was a bug in the harness (test 7's URL). See "Run history" below.
+`dotnet test tests/PqcIdp.IntegrationTests` on the Windows 11 development host. The suite builds the images and starts three throwaway container stacks, each with its own test keys (decisions D24). Latest run: **35 tests, 35 passed**, about 10 minutes including image builds (run 5 below: the 26 Phase 5 tests plus 9 regression tests for the security review's fixes). The first run had 3 failures: two were real findings, now built into the tests (test 6: the first call after rotation; test 10: nginx limits), and one was a bug in the harness (test 7's URL). See "Run history" below.
 
 | Component | Version |
 |---|---|
@@ -330,6 +330,7 @@ Not tested: **IIS** and **http.sys**. There is no IIS on this machine, and the b
 | 2 | **25 passed** | Also added the RSA-3072 / RS384 route (brief addendum) |
 | 3 | 25 passed, 1 failed | Test 6 now also rotates the RSA-3072 key (KeyTool `rotate RS384`, decisions D25); both rotation cases passed. **Test 9 failed once**: "no back-channel logout reached the TestSite". It passed in runs 1, 2 and 4, in the clean-clone run, and 5 times on its own, so the failure is intermittent and its cause is **not known**: the stack was removed before its logs could be read. The Docker VM clock was measured about 0.2 s *ahead* of Windows, which would not cause this failure. The test was hardened without loosening any check: it now compares only container timestamps (the new logout record against the one before sign-out), and a failure message now says whether the IdP's sign-out iframe was seen and what it returned |
 | 4 | **26 passed** | Same code as run 3, plus the test 9 hardening |
+| 5 | **35 of 35 passed** (2026-12-21) | The security fixes R1, R2 and R3 (decisions D30 to D32) and their 9 regression tests in `SecurityReviewTests`. About 10 minutes including image builds |
 
 ### Clean clone (acceptance)
 
@@ -341,6 +342,74 @@ A fresh clone of commit `64649ef` was built and tested by following only the REA
 - The integration suite passed **25 of 25** in 8 min 26 s.
 
 **Phase 5 acceptance: met.** A clean clone builds and tests by following the README, and this report is complete. As the brief requires, work stops here for review with James before Phase 6.
+
+## ML-DSA: what has been tested, and against what (2026-12-21)
+
+**ML-DSA-65 and ML-DSA-87 token signing has been tested end to end, and against the standard's own test vectors, and it works.** ML-KEM has not been tested: nothing in the POC uses it (see "Not tested" below).
+
+### Against the standard
+
+The cryptography is done by .NET 10.0.16 (`System.Security.Cryptography.MLDsa`) and Microsoft.IdentityModel 8.25.0. Both were checked against published values, on Windows 11 and on the Linux image the POC runs on (Ubuntu 26.04.1, OpenSSL 3.5.5). The check list (K1 to K8) is in [SECURITY-REVIEW.md](../SECURITY-REVIEW.md), section 3.2.
+
+| Reference | What it defines | What was checked | Result |
+|---|---|---|---|
+| RFC 9964, Appendix A.1, Figures 3, 4 and 5 | Known-answer examples for ML-DSA-44, ML-DSA-65 and ML-DSA-87: an all-zero 32-byte seed, the public key and key id it yields, and a signed JWS | 23 checks for each parameter set | 69 of 69 on Windows; 69 of 69 on Linux |
+| RFC 9964 §4 | The private key is the 32-byte seed | The public keys .NET derives from the RFC's seed equal the RFC's (1,312, 1,952 and 2,592 bytes); a 31-byte seed is refused | Met |
+| RFC 9964 §5, with FIPS 204 Algorithm 2 | Pure ML-DSA signatures with an empty context string | The RFC's signatures verify as pure ML-DSA with an empty context, and fail with any other context or as HashML-DSA. Tokens signed through the same call RSK uses verify the same way | Met |
+| RFC 9964 §6, with RFC 7638 | Key thumbprint over `alg`, `kty`, `pub` | Computed thumbprints equal the RFC's key ids: `T4xl70S7MT6Zeq6r9V9fPJGVn76wfnXJ21-gyo0Gu6o`, `Suiu29qbfuaBaR4Ats-c6XQBePB_OpAxAwcTR_0KXVM`, `tRn1JNIkgMsABVQBlXeDHxAIcclh-2IX0UdDEzPt5XU` | Met |
+| RFC 9964 §7.3 and §7.4 | Key validation; mismatched parameters | Rejected: a public key one byte short, a key whose `alg` disagrees with its `pub`, a key with no `alg`, a token whose header names another parameter set | Met |
+| RFC 9964 §3 | The published key format | The running IdP's key set: `kty: AKP`, `alg`, `pub` of 1,952 and 2,592 bytes, no private member | Met |
+| RFC 9881 (cited by RFC 9964 §7) | Prefers randomized ("hedged") signing | Two signatures over the same input differ on both platforms | Randomized |
+| OpenID Connect Token Hash Algorithm Implementer's Guide 1.0, draft 00 | Hash claims for ML-DSA: SHAKE256, 64 bytes | The construction PR #195 uses, computed independently, gives the draft's example value `sB_U72jyb0WgtX8TsVoqJnm6CD295W9gfSDRxkilB3I` | Matches |
+
+The check program was a scratch program and is not in the repository, so this table cannot yet be rerun from a clone. The integration tests below can.
+
+### End to end
+
+"End to end" means the whole path with real components in containers: a browser-style sign-in at the TestSite (authorization code flow with PKCE), the IdP signing the ID token and the access token with ML-DSA, the TestSite validating the ID token, the TestApi validating the access token, refresh, and sign-out with the ID token as hint.
+
+Integration suite on the code with the security fixes (run 5 in the run history above): **35 of 35 passed**, about 10 minutes including image builds.
+
+| What | Test | ML-DSA-65 | ML-DSA-87 |
+|---|---|---|---|
+| Sign in, call the API, sign out | 1 | Pass | Pass |
+| Changed payload or signature rejected | 2 | Pass | Pass |
+| Wrong issuer, wrong audience, expired rejected | 3 | Pass | Pass |
+| A token signed with another published algorithm rejected | 4 | Pass | Pass |
+| Refresh keeps the algorithm | 5 | Pass | Pass |
+| Key rotation and withdrawal | 6 | Pass | Not run (ML-DSA-65 and RSA-3072 only) |
+| Back-channel logout for an ML-DSA client | 9 | Pass | Not run |
+| Realistic claim set, direct and through nginx | 10 | Pass | Pass with 16 KB header buffers; nginx defaults reject it |
+
+Also: RSK's own tests for PR #195 ran in our build of RSK, 80 ML-DSA tests passed and none skipped (Phase 1 above).
+
+### Not tested
+
+- **ML-KEM (FIPS 203).** ML-KEM agrees encryption keys, for example in a TLS handshake. The brief covers signing. Every connection in the POC is plain HTTP on `localhost`, so there is no key exchange of any kind to test. Both platforms can do ML-KEM (`MLKem.IsSupported` is true and an ML-KEM-768 round trip works on Windows 11 and in the `-resolute` image), which is a fact about the platform, not a test of this system. Post-quantum TLS would be new work, and fits Phase 7, when TLS arrives.
+- ML-DSA-44: checked against the RFC's vectors, but the POC has no ML-DSA-44 route.
+- ML-DSA certificates, client assertions and request objects signed with ML-DSA, and the hybrid and implicit flows.
+- The gaps already listed under Phase 5: IIS, http.sys, Windows Server hosting, other browsers.
+
+### References
+
+- RFC 9964, ML-DSA for JOSE and COSE (test vectors in Appendix A.1): https://www.rfc-editor.org/rfc/rfc9964.html
+- NIST FIPS 204, Module-Lattice-Based Digital Signature Standard: https://doi.org/10.6028/NIST.FIPS.204
+- RFC 9881, ML-DSA in X.509 certificates (guidance on randomized signing): https://www.rfc-editor.org/rfc/rfc9881.html
+- RFC 7638, JWK Thumbprint: https://www.rfc-editor.org/rfc/rfc7638.html
+- OpenID Connect Token Hash Algorithm Implementer's Guide 1.0, draft 00: https://openid.net/specs/openid-connect-token-hash-algorithms-1_0.html
+- RSK pull request #195: https://github.com/RockSolidKnowledge/Open.IdentityServer/pull/195
+
+### Security review and fixes
+
+[SECURITY-REVIEW.md](../SECURITY-REVIEW.md) records an audit of this repository and PR #195 against RFC 9964. It found three defects in our own code (none in RSK), each confirmed on the running stack and each now fixed with a regression test:
+
+| # | Defect | Fix | Regression test |
+|---|---|---|---|
+| R1 | The TestSite container could read the IdP's signing keys | Two secrets stores; the TestSite's holds client secrets only (decisions D30) | `R1_the_TestSite_cannot_read_the_IdP_signing_keys` |
+| R2 | The IdP took its issuer from the request's `Host` header | Fixed issuer; all three apps answer only to `localhost` (decisions D31) | `R2_the_issuer_is_fixed_and_unknown_host_names_are_refused` |
+| R3 | Open redirect in the TestSite's sign-in link | `LocalUrl.IsLocal` follows `Url.IsLocalUrl` (decisions D32) | `R3_*` (7 cases) |
+
+The review also sets out a limit on what these results mean: ML-DSA protects only the parts that refuse RSA. Logout tokens, the IdP's validation of its own tokens and the way keys are fetched still rest on classical cryptography (review, R4).
 
 ## Summary and recommendation (end of Phase 5)
 

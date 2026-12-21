@@ -25,6 +25,9 @@ If the pull request changes, is merged or is withdrawn, update the submodule pin
 | 3. ML-DSA signing | done |
 | 4. Test website and API | done |
 | 5. Automated proof and report | done; review with James before Phase 6 |
+| Security review (21 December 2026) | done; its three defects in our code are fixed |
+
+**What has been tested.** ML-DSA-65 and ML-DSA-87 token signing has been tested end to end (sign-in, API call, refresh, sign-out, key rotation) and against the test vectors in RFC 9964, Appendix A.1. The evidence and references are in [docs/results.md](docs/results.md), "ML-DSA: what has been tested, and against what". **ML-KEM has not been tested:** the POC signs tokens and has no TLS, so nothing in it exchanges keys.
 
 ## Getting started
 
@@ -104,13 +107,13 @@ The `compose.yaml` mounts the two user-secrets folders from `%APPDATA%`, so it a
 
 ## Run the tests
 
-The integration tests cover the brief's Phase 5 tests 1 to 10 against real containers. They need Docker, and the RSK packages built as above. The tests make their own throwaway keys and start their own stacks on ports 6001 to 6203, so the developer stack on 5001 to 5007 can keep running.
+The integration tests cover the brief's Phase 5 tests 1 to 10 against real containers, plus regression tests for the defects the security review found. They need Docker, and the RSK packages built as above. The tests make their own throwaway keys and start their own stacks on ports 6001 to 6203, so the developer stack on 5001 to 5007 can keep running.
 
 ```powershell
 dotnet test tests/PqcIdp.IntegrationTests
 ```
 
-The first run takes about 10 minutes, because it builds the images and starts three stacks. Measurements go to `artifacts/phase5/measurements.jsonl`. Set `PQCIDP_KEEP_STACKS=1` to keep the stacks for inspection afterwards. What each test does and the latest results are in [docs/results.md](docs/results.md).
+The first run takes about 11 minutes, because it builds the images and starts three stacks. Measurements go to `artifacts/phase5/measurements.jsonl`. Set `PQCIDP_KEEP_STACKS=1` to keep the stacks for inspection afterwards. What each test does and the latest results are in [docs/results.md](docs/results.md).
 
 The compose file also has an nginx profile, with nginx defaults on ports 5004 and 5005 and 16 KB header buffers on ports 5006 and 5007:
 

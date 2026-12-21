@@ -16,7 +16,7 @@ Read before changing anything:
 | [docs/decisions.md](docs/decisions.md) | Every non-obvious choice, D1 onwards, with the reason |
 | [docs/results.md](docs/results.md) | Evidence from actual runs, the run history and the recommendation |
 | [README.md](README.md) | Build, run and test commands |
-| [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Audit of 21 December 2026 against RFC 9964 and PR #195. Findings R1 to R3 are open defects in our code; do not reintroduce them, and update the review when one is fixed |
+| [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Audit of 21 December 2026 against RFC 9964 and PR #195. Its defects R1 to R3 were in our code and are fixed (decisions D30 to D32), each with a regression test in `SecurityReviewTests`. Do not reintroduce them. R4 onwards are open |
 
 ## Rules
 
@@ -72,7 +72,7 @@ Exact commands are in the README. In short:
 2. `./eng/build-rsk.ps1` builds RSK in `sdk:10.0-resolute` (runs RSK's own tests) into `packages/local`. Needed after a clone or a pin change.
 3. `dotnet run --project src/PqcIdp.KeyTool -- init` creates the developer keys and secrets.
 4. `docker compose up --build -d`: IdP 5001, site 5002, API 5003 (proxy profile adds 5004 to 5007).
-5. `dotnet test tests/PqcIdp.IntegrationTests`: about 10 minutes, 26 tests, own stacks on 6001 to 6203. `PQCIDP_KEEP_STACKS=1` keeps them for inspection (their temporary secrets are still deleted).
+5. `dotnet test tests/PqcIdp.IntegrationTests`: about 11 minutes, 35 tests, own stacks on 6001 to 6203. `PQCIDP_KEEP_STACKS=1` keeps them for inspection (their temporary secrets are still deleted).
 
 `dotnet build PqcIdp.slnx` builds everything. Warnings are errors.
 
@@ -133,6 +133,8 @@ Each of these cost time once. The decision number has the detail.
 ## Known open items
 
 - **Test 9 (back-channel logout) failed once** in a full run (run 3, cause unknown; it has passed in every other run). It now reports whether the sign-out iframe was loaded. If it fails again, keep the stack (`PQCIDP_KEEP_STACKS=1`) and read the `idp` and `site` logs before changing anything.
+- **ML-KEM is not used or tested.** The POC signs tokens with ML-DSA and has no TLS. Do not describe it as quantum-safe end to end: logout tokens, the IdP's validation of its own tokens and key distribution still rest on classical cryptography (review R4).
+- The RFC 9964 known-answer checks (review section 3.2) were run from a scratch program that is not in the repository.
 - Not tested: IIS and http.sys limits, Windows Server 2025 hosting, browsers other than the built-in one, and a screen-reader pass.
 - The whole project depends on [RSK PR #195](https://github.com/RockSolidKnowledge/Open.IdentityServer/pull/195), still unmerged (README, "Depends on an unmerged RSK pull request"). RSK 4.0 has no release date. If the PR moves, update the submodule pin, bump `RskVersion`, rebuild and rerun everything, and update that README section's date and state.
 - Open questions for James are in the brief, section 9.

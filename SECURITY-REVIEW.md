@@ -7,6 +7,7 @@
 | RSK source | Open.IdentityServer pull request #195, head `ebb042a9`, base `release/4.0` at `018d9892` |
 | Standard | RFC 9964, "ML-DSA for JOSE and COSE" (May 2026), read from rfc-editor.org on the review date |
 | Reviewer | Claude (AI), at James's request. One reviewer, one pass. This is not an independent security assessment or a penetration test |
+| Updated | 21 December 2026, later the same day: R1, R2 and R3 fixed (commits `21cb2c0`, `4a20139`, `9254c25`). The findings below are kept as written, each with a status line |
 
 ## 1. Summary
 
@@ -14,15 +15,17 @@
 
 **Pull request #195.** It is small (about 150 lines of product code) and does no cryptography of its own: it registers keys, publishes them and chooses hash claims, and leaves signing to Microsoft.IdentityModel. No vulnerability was found in it. Six observations are listed in section 4; none blocks a proof of concept.
 
-**This repository.** Nothing is urgent while the POC stays on `localhost`, as the brief requires. Three defects in our own code should be fixed before it runs anywhere else, and one design limit should be understood by anyone reading the results:
+**This repository.** Nothing was urgent while the POC stays on `localhost`, as the brief requires. Three defects in our own code needed fixing before it runs anywhere else, and have been fixed. One design limit should be understood by anyone reading the results:
 
-| # | Finding | Now (localhost) | If deployed as is |
-|---|---|---|---|
-| R1 | The TestSite container can read the IdP's private signing keys | Medium | High |
-| R2 | The IdP takes its issuer and endpoint addresses from the request's `Host` header | Low | High |
-| R3 | Open redirect in the TestSite's sign-in link | Low | Medium |
-| R4 | ML-DSA protects only what refuses RS256; much of the system still trusts RSA | Design limit | Design limit |
-| R5 | Development mode, plain HTTP, test users, plaintext key storage | Accepted for a POC | High |
+| # | Finding | Now (localhost) | If deployed as is | Status |
+|---|---|---|---|---|
+| R1 | The TestSite container can read the IdP's private signing keys | Medium | High | **Fixed** |
+| R2 | The IdP takes its issuer and endpoint addresses from the request's `Host` header | Low | High | **Fixed**; endpoint addresses still need forwarded headers behind a proxy |
+| R3 | Open redirect in the TestSite's sign-in link | Low | Medium | **Fixed** |
+| R4 | ML-DSA protects only what refuses RS256; much of the system still trusts RSA | Design limit | Design limit | Open, by design |
+| R5 | Development mode, plain HTTP, test users, plaintext key storage | Accepted for a POC | High | Open, by design |
+
+**ML-KEM is not part of this POC.** The POC tests ML-DSA, which signs tokens. ML-KEM (FIPS 203) agrees encryption keys, for example in a TLS handshake, and nothing here uses it: every connection is plain HTTP on `localhost`, so there is no key exchange of any kind. See R4.
 
 R1, R2 and R3 were each confirmed on the running stack. The remaining findings (R6 to R17) are low or informational.
 
@@ -202,6 +205,7 @@ The brief keeps RS256 as the default, so RSA keys stay trusted. An attacker who 
 | Back-channel logout for ML-DSA clients | No. Logout tokens are RS256 (P4). A forger could end sessions, not start them |
 | The IdP's own validation of its tokens (`id_token_hint`, user-info, introspection) | No. `TokenValidator` accepts any published key and sets no algorithm list (`TokenValidator.cs:282`) |
 | How relying parties obtain the keys | No. The key set is fetched over TLS, which authenticates the IdP with classical certificates. Here it is plain HTTP on `localhost` |
+| Confidentiality of traffic (ML-KEM) | Not addressed. There is no TLS in the POC, so no key exchange, classical or post-quantum. ML-KEM is not used or tested anywhere. Both platforms can do it (.NET 10 `MLKem.IsSupported` is true on Windows 11 and in the `-resolute` image, and an ML-KEM-768 round trip works), but that is a platform fact, not a test of this system |
 | Client authentication | Shared secret; not a signature. Unaffected |
 
 So the POC demonstrates that ML-DSA tokens work and interoperate. It does not demonstrate post-quantum security end to end, and the results should not be read that way. The value today is readiness.
@@ -255,18 +259,22 @@ The safe defaults are right where it matters: `RequireHttpsMetadata` is `true` u
 - No penetration test, fuzzing or load test. No side-channel or fault analysis of ML-DSA.
 - RSK was reviewed only where the PR touches it. The rest of the unreleased `release/4.0` branch was not.
 - Microsoft.IdentityModel, .NET and OpenSSL were tested as black boxes against the RFC's vectors. Their source was not read.
+- ML-KEM, and post-quantum TLS generally, were not tested: the POC has no TLS (R4).
 - Not exercised: ML-DSA certificates (P5), client assertions and request objects signed with ML-DSA (P3), the hybrid and implicit flows (P2), IIS, http.sys and Windows Server hosting.
 - Findings marked "from reading the code" (P1, R9, R16) were not reproduced.
 - The RFC 9964 check program is not in the repository, so section 3.2 cannot yet be rerun from a clone.
 
 ## 8. Recommended actions
 
-Before the POC runs anywhere but `localhost` (Phase 7 at the latest):
+Done on 21 December 2026:
 
 1. Split the secrets so only the IdP holds signing keys (R1).
 2. Fix the issuer and restrict host names (R2).
 3. Fix the sign-in redirect check (R3).
-4. Replace the development configuration: TLS, production environment, real key storage, no test users (R5).
+
+Before the POC runs anywhere but `localhost` (Phase 7 at the latest):
+
+4. Replace the development configuration: TLS, production environment, real key storage, no test users (R5). Decide then whether the TLS must use post-quantum key exchange (ML-KEM); that would be new work and new tests.
 5. Remove or protect the diagnostic endpoints (R6) and add security headers to the TestSite (R7).
 
 Worth doing now, because they are cheap:
