@@ -100,6 +100,7 @@ Each of these cost time once. The decision number has the detail.
 **ASP.NET Core**
 
 - With OIDC `AuthenticationMethod = FormPost`, signing out the cookie **with** properties makes its 302 win over the OIDC form, and the IdP never sees the sign-out. Sign out the cookie without properties (D18). This was our bug, not RSK's.
+- Return addresses go through `LocalUrl.IsLocal` in the TestSite. A hand-written check missed that browsers strip tabs from URLs, which gave an open redirect (D32).
 - With the server-side ticket store, the cookie sign-out deletes the ticket and the `id_token_hint` with it. `/signout` passes the id token through `HttpContext.Items` to `OnRedirectToIdentityProviderForSignOut` (D20).
 - ASP.NET Core 9+ uses **PAR** automatically against RSK. Expect it in logs.
 - The IdP's issuer is fixed (`IssuerUri` from `Idp:Authority`) and all three apps answer only to the host name in `AllowedHosts` (`localhost`). `127.0.0.1` gets 400. Do not set `AllowedHosts` back to `*` (D31).

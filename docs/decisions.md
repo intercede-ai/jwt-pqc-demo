@@ -265,3 +265,12 @@ The security review found that a request with `Host: evil.example` got back a di
 - Two layers on purpose: the filter stops forged host names, and the fixed issuer holds even for a host name that passes the filter.
 - Not changed: RSK still builds the endpoint addresses in the discovery document from the request's host and port. With the host name restricted, only the port can vary. Behind a proxy, add forwarded-header handling so those addresses are the public ones.
 - Regression test: `SecurityReviewTests.R2_the_issuer_is_fixed_and_unknown_host_names_are_refused`.
+
+## D32. The TestSite's return-address check follows `Url.IsLocalUrl` (security review R3, 2026-12-21)
+
+The security review found an open redirect: `/signin/{suffix}?returnUrl=/%09/host` passed the TestSite's own check, and browsers remove the tab, so the user landed on `//host` after a genuine sign-in.
+
+- `LocalUrl.IsLocal` (`src/PqcIdp.TestSite/LocalUrl.cs`) now decides. It accepts a rooted path only, refuses `//` and `/\` at the start, and refuses any control character anywhere. Those are the rules of ASP.NET Core's `Url.IsLocalUrl`, which minimal API endpoints cannot call.
+- An address that fails the check is replaced by `/Session`; the sign-in itself still goes ahead.
+- Use `LocalUrl.IsLocal` for any future return address. Do not write another ad hoc check.
+- Regression tests: `SecurityReviewTests.R3_*` (tab, line feed, carriage return, `//`, backslash, absolute URL, and a local page that must still work).

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.CookiePolicy;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using PqcIdp.Shared;
+using PqcIdp.TestSite;
 using PqcIdp.TestSite.Measurements;
 using PqcIdp.TestSite.Sessions;
 
@@ -143,9 +144,7 @@ app.UseAuthorization();
 app.MapGet("/signin/{suffix}", (string suffix, string? returnUrl) =>
 {
     if (routes.Find(suffix) is not { } route) return Results.NotFound();
-    var target = returnUrl is not null && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//") && !returnUrl.StartsWith("/\\")
-        ? returnUrl
-        : "/Session";
+    var target = LocalUrl.IsLocal(returnUrl) ? returnUrl! : "/Session";
     return Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [route.Scheme]);
 });
 

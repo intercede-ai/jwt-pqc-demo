@@ -189,6 +189,8 @@ Confirmed in a browser: `http://localhost:5002/signin/rs256?returnUrl=/%09/local
 
 **Fix:** also reject control characters, as ASP.NET Core's `Url.IsLocalUrl` does, or accept only a fixed list of page paths.
 
+**Status: fixed on 21 December 2026** (decisions D32). `LocalUrl.IsLocal` applies the rules of `Url.IsLocalUrl`, including the refusal of control characters; an address that fails is replaced by `/Session`. Confirmed in a browser: the link above now ends at `http://localhost:5002/Session`. Regression tests: `SecurityReviewTests.R3_*`.
+
 ### R4. ML-DSA protects only what refuses RS256 (design limit)
 
 The brief keeps RS256 as the default, so RSA keys stay trusted. An attacker who can forge RSA signatures, which is the threat ML-DSA exists to meet, is stopped only where a relying party accepts ML-DSA alone.

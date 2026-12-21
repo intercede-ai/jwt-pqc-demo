@@ -78,6 +78,33 @@ public sealed class SecurityReviewTests(MainStack main, ITestOutputHelper output
         Report.Write("R2", new { issuer = normal.GetProperty("issuer").GetString(), forgedHost = "evil.example", refused }, output);
     }
 
+    // R3. The TestSite's sign-in link took a return address that a browser reads as another
+    //     site: "/<tab>/host" becomes "//host" once the browser removes the tab.
+    [Theory]
+    [InlineData("/%09/evil.example/")]      // tab: the case found in the review
+    [InlineData("/%0A/evil.example/")]      // line feed
+    [InlineData("/%0D/evil.example/")]      // carriage return
+    [InlineData("//evil.example/")]
+    [InlineData("/%5Cevil.example/")]       // backslash
+    [InlineData("https://evil.example/")]
+    public async Task R3_sign_in_does_not_return_to_another_site(string returnUrl)
+    {
+        using var browser = new Browser { Login = ("alice", "alice") };
+        var page = await browser.GetAsync($"{Stack.Site}/signin/{Routes.Rs256.Suffix}?returnUrl={returnUrl}");
+
+        // An address that is not local is replaced by the default page.
+        Assert.Equal($"{Stack.Site}/Session", page.Url.ToString());
+        Report.Write("R3", new { returnUrl, endedAt = page.Url.ToString() }, output);
+    }
+
+    [Fact]
+    public async Task R3_sign_in_still_returns_to_a_local_page()
+    {
+        using var browser = new Browser { Login = ("alice", "alice") };
+        var page = await browser.GetAsync($"{Stack.Site}/signin/{Routes.Rs256.Suffix}?returnUrl=/Compare");
+        Assert.Equal($"{Stack.Site}/Compare", page.Url.ToString());
+    }
+
     private async Task<List<string>> ContainerLinesAsync(string service, string command) =>
         (await Stack.ComposeAsync(["exec", "-T", service, "sh", "-c", command])).Output
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
