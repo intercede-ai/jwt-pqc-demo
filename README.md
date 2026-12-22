@@ -6,6 +6,7 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 - [docs/decisions.md](docs/decisions.md): choices made and why
 - [docs/results.md](docs/results.md): evidence from the test runs
 - [SECURITY-REVIEW.md](SECURITY-REVIEW.md): audit against RFC 9964 and PR #195, with findings to fix before this leaves `localhost`
+- [docs/entra-external-mfa.md](docs/entra-external-mfa.md): research and proposed design for Entra external MFA (Phase 7); nothing built yet
 
 ## Depends on an unmerged RSK pull request
 

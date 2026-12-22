@@ -15,6 +15,7 @@ Read before changing anything:
 | [docs/brief.md](docs/brief.md) | The spec. Sections 6 (security rules) and 8 (how to work) are binding |
 | [docs/decisions.md](docs/decisions.md) | Every non-obvious choice, D1 onwards, with the reason |
 | [docs/results.md](docs/results.md) | Evidence from actual runs, the run history and the recommendation |
+| [docs/entra-external-mfa.md](docs/entra-external-mfa.md) | Phase 7 research (branch `entra-eam`): Entra external MFA requirements, gaps in RSK, proposed design, test tenant. Design only; no code until James agrees it |
 | [README.md](README.md) | Build, run and test commands |
 | [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Audit of 21 December 2026 against RFC 9964 and PR #195. Its defects R1 to R3 were in our code and are fixed (decisions D30 to D32), each with a regression test in `SecurityReviewTests`. Do not reintroduce them. R4 onwards are open |
 
