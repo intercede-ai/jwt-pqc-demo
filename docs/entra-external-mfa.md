@@ -1,6 +1,6 @@
 # Entra external MFA: requirements, gaps and test tenant
 
-Researched 22 December 2026, on branch `entra-eam`. **Update, same day: built, and tested against a simulated Entra only.** James chose a simpler shape than section 4: the step lives in the existing IdP, and the second factor is a fixed test code, `123456`, not a passkey (decisions D35). Sections 3 and 4 are kept as the research that led there; every "Yes" gap in section 3 is closed in code except the public address. To switch it on, see docs/azure-hosting.md.
+Researched 22 December 2026, on branch `entra-eam`. **Update, same day: built, and working with a real Entra tenant.** Setup steps with screenshots: [entra-setup-guide.md](entra-setup-guide.md). James chose a simpler shape than section 4: the step lives in the existing IdP, and the second factor is a fixed test code, `123456`, not a passkey (decisions D35). Sections 3 and 4 are kept as the research that led there; every "Yes" gap in section 3 is closed in code except the public address. To switch it on, see docs/azure-hosting.md.
 
 Microsoft renamed the feature: **external authentication methods (EAM) are now "external MFA"**. It has been generally available since 24 March 2026, and it replaces Conditional Access custom controls, which Microsoft is retiring in 2027.
 

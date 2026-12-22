@@ -1,6 +1,6 @@
 # Hosting on Azure
 
-The IdP, TestSite and TestApi can run as public containers on Azure App Service, the same pattern as the VirtualFido demo. **Status: live since 22 December 2026, from commit `b1ec328`.** Checked that day: discovery and keys, security headers, hidden diagnostics, and the hand-off from the TestSite to the IdP login page. A full hosted sign-in has not been tried yet, and Entra support is deployed but switched off until the test tenant exists.
+The IdP, TestSite and TestApi can run as public containers on Azure App Service, the same pattern as the VirtualFido demo. **Status: live since 22 December 2026, from commit `b1ec328`.** Checked that day: discovery and keys, security headers, hidden diagnostics, and the hand-off from the TestSite to the IdP login page. Entra external MFA is switched on for one test tenant, and a real sign-in through it succeeded the same day. A hosted sign-in at the TestSite has not been tried yet.
 
 | App | Address |
 |---|---|
@@ -26,7 +26,7 @@ Then choose the password that `alice`, `bob` and `carol` sign in with:
 
 ## Switch on Entra external MFA
 
-Once the test tenant exists (docs/entra-external-mfa.md, section 5), give the script our app registration's id and the tenant id:
+Once the test tenant exists ([setup guide](entra-setup-guide.md)), give the script our app registration's id and the tenant id:
 
 ```powershell
 ./eng/azure/deploy.ps1 -EntraAppId <application id> -EntraTenants <tenant id>

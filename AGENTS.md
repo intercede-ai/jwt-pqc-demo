@@ -15,7 +15,7 @@ Read before changing anything:
 | [docs/brief.md](docs/brief.md) | The spec. Sections 6 (security rules) and 8 (how to work) are binding |
 | [docs/decisions.md](docs/decisions.md) | Every non-obvious choice, D1 onwards, with the reason |
 | [docs/results.md](docs/results.md) | Evidence from actual runs, the run history and the recommendation |
-| [docs/entra-external-mfa.md](docs/entra-external-mfa.md) | Phase 7 research (branch `entra-eam`): Entra external MFA requirements, gaps in RSK, test tenant. Built in `src/PqcIdp.Host/EntraMfa` with a fixed test code (D35) |
+| [docs/entra-external-mfa.md](docs/entra-external-mfa.md) | Phase 7 research (branch `entra-eam`): Entra external MFA requirements, gaps in RSK, test tenant. Built in `src/PqcIdp.Host/EntraMfa` with a fixed test code (D35), and proven with a real tenant. Setup: [docs/entra-setup-guide.md](docs/entra-setup-guide.md). Never commit tenant details or uncropped screenshots |
 | [docs/azure-hosting.md](docs/azure-hosting.md) | Public hosting. Outside Development the apps behave differently (D34). Deploying is public: only when James asks |
 | [README.md](README.md) | Build, run and test commands |
 | [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Audit of 21 December 2026 against RFC 9964 and PR #195. Its defects R1 to R3 were in our code and are fixed (decisions D30 to D32), each with a regression test in `SecurityReviewTests`. Do not reintroduce them. R4 onwards are open |

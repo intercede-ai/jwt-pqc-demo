@@ -6,7 +6,8 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 - [docs/decisions.md](docs/decisions.md): choices made and why
 - [docs/results.md](docs/results.md): evidence from the test runs
 - [SECURITY-REVIEW.md](SECURITY-REVIEW.md): audit against RFC 9964 and PR #195, with findings to fix before this leaves `localhost`
-- [docs/entra-external-mfa.md](docs/entra-external-mfa.md): Entra external MFA (Phase 7): requirements, Microsoft's PQC position, and the test tenant. Built with a fixed test code; not yet tried with a real Entra
+- [docs/entra-external-mfa.md](docs/entra-external-mfa.md): Entra external MFA (Phase 7): requirements, Microsoft's PQC position, and the test tenant. Built with a fixed test code, and working with a real Entra tenant
+- [docs/entra-setup-guide.md](docs/entra-setup-guide.md): step-by-step Entra setup, with screenshots
 - [docs/azure-hosting.md](docs/azure-hosting.md): running the three apps publicly on Azure
 
 ## Depends on an unmerged RSK pull request
