@@ -224,6 +224,8 @@ All by design, all recorded in the decisions, and all unsafe outside `localhost`
 - Signing keys in plaintext: unprotected PKCS#12 and raw seeds in .NET user secrets (`KeyTool/Program.cs:186`). RFC 9964 §7.1 asks for the seed to be protected like any private key.
 - In-memory clients, grants, sessions and data-protection keys.
 
+**Update, 22 December 2026:** a public-hosting mode now covers the environment, TLS, test passwords, login rate limit and key storage (Key Vault), and also R6 and R7 (decisions D34). In-memory sessions and grants remain. The Entra step added the same day uses a fixed test code, so it must only ever serve a test tenant (D35). Neither has had an independent review.
+
 The safe defaults are right where it matters: `RequireHttpsMetadata` is `true` unless the Development settings turn it off, and every port is bound to `127.0.0.1`.
 
 ### Lower-severity findings

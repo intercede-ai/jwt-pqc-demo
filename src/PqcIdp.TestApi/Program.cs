@@ -67,10 +67,15 @@ builder.Services.AddAuthorization(o =>
 });
 
 var app = builder.Build();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UsePublicSiteHeaders();
+}
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/", () => Results.Ok(new { service = "PqcIdp.TestApi", platform = PlatformStatus.Current, apis = apis.Select(a => new { a.Api, a.Algorithm }) }));
+app.MapGet("/", () => Results.Ok(new { service = "PqcIdp.TestApi", platform = PlatformStatus.Current.ForPublic(app.Environment), apis = apis.Select(a => new { a.Api, a.Algorithm }) }));
 
 foreach (var (api, algorithm) in apis)
 {

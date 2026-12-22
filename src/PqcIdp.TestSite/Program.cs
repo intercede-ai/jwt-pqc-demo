@@ -11,7 +11,7 @@ using PqcIdp.TestSite.Sessions;
 
 var builder = WebApplication.CreateBuilder(args);
 // The TestSite's own store: its client secrets only. It never sees a signing key (security review R1).
-builder.Configuration.AddUserSecrets(DevSecrets.SiteStoreId);
+builder.Configuration.AddPocStore(DevSecrets.SiteStoreId);
 
 var routes = new PocRoutes(builder.Configuration);
 builder.Services.AddSingleton(routes);
@@ -125,6 +125,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AllowAnonymousToPage("/Index");
     o.Conventions.AllowAnonymousToPage("/SignedOut");
     o.Conventions.AllowAnonymousToPage("/Compare");
+    o.Conventions.AllowAnonymousToPage("/Error");
 });
 
 var app = builder.Build();
@@ -132,6 +133,8 @@ var app = builder.Build();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
+    app.UseHsts();
+    app.UsePublicSiteHeaders(SitePolicy.For(authority)); // security review R7
 }
 
 app.UseStaticFiles();
@@ -177,8 +180,11 @@ app.MapPost("/backchannel-logout", (HttpContext http, BackChannelLogout handler)
 
 // The last back-channel logout, for the integration tests: algorithm, key id, audience, sid
 // and outcome only; never the token.
-app.MapGet("/diagnostics/backchannel-logout", () =>
-    BackChannelLogout.Last is { } last ? Results.Ok(last) : Results.NotFound());
+if (app.Environment.IsDevelopment()) // security review R6
+{
+    app.MapGet("/diagnostics/backchannel-logout", () =>
+        BackChannelLogout.Last is { } last ? Results.Ok(last) : Results.NotFound());
+}
 
 app.MapRazorPages();
 app.Run();

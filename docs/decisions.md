@@ -285,3 +285,26 @@ The security review checked the cryptographic libraries against RFC 9964's publi
 - **They include the RFC's all-zero 32-byte test seed.** The brief says never to commit seeds (section 6). James decided this one is acceptable: it is published test data, protects nothing, and is needed to show that the public key is derived correctly. It is the only key material in the repository, and no other may be added. A secrets scanner may flag these files; that is expected.
 - **One `SYSLIB5006` suppression**, around a single call to `MLDsa.VerifyPreHash` in test K3. The API is experimental in .NET 10. The call exists only to show that the RFC's signature does not verify as HashML-DSA (RFC 9964, section 7.2). The suppression covers that statement only, in a test, as the brief allows (section 6).
 - Whether signing is randomized is written to the test output, not asserted: RFC 9964 allows both forms.
+
+## D34. Public hosting mode (2026-12-22)
+
+James asked for the IdP to run in a container on Azure like the VirtualFido demo. This is what security review R5 to R7 required first. The mode is simply "not Development"; local runs are unchanged.
+
+- **One setting per store.** `PqcIdp__Store` holds the whole `secrets.json`, as a Key Vault reference. Names such as `SigningKeys:ML-DSA-65:Seed` cannot be App Service setting names. An unresolved reference stops the app with a message that never shows the value.
+- **Two vaults, not one.** A vault access policy covers every secret in the vault, so one vault would undo the fix for R1.
+- **Test users need a configured password** (`TestUsers:Password`). The built-in ones are the user names.
+- **TestSite Content-Security-Policy.** The only script allowed is the OpenID Connect handler's form post, by a hash computed from the library at startup.
+- **Own plan**, because the shared one is short of memory. **Images are pulled with each app's own identity**, not the registry's admin password.
+
+## D35. Entra external MFA in the same IdP, with a fixed test code (2026-12-22)
+
+James asked to add Entra support to the existing IdP, not a separate host, and to keep it simple with a fake one-time password, `123456`. This replaces the separate host and the passkey proposed in docs/entra-external-mfa.md.
+
+- **The fixed code proves nothing about the user.** The page says so. It is only acceptable because the step works solely for requests signed by Entra, for our app id, from an allow-listed tenant. Allow a test tenant only. It is reported as `amr: otp`.
+- **Off unless configured** (`EntraMfa:AppId` and `EntraMfa:AllowedTenants`).
+- **The hint is fully validated**, except that its age is checked from `iat` (10 minutes), because Entra issues it already expired.
+- **A completed check is tied to one request** by a hash of the hint, nonce and state, so an existing session never counts.
+- **Requests stay on the server** while Entra support is on, so the hint is not in URLs.
+- **RSA key ids are now the base64url certificate thumbprint**, on every route. Entra asks for a base64 `kid`; RSK's own form (hex thumbprint plus algorithm) is not valid base64. This changes D25's key id, not its behaviour.
+- **Open:** the key set Entra reads also holds the ML-DSA keys, which have no `x5c`. Microsoft requires `x5c`, and nobody here knows how Entra treats them. If it objects, set `Pqc__EnableMlDsa=false` to confirm the cause, then split the host.
+- Tests: `tests/PqcIdp.HostTests`, in-process against a simulated Entra. No real Entra request has been seen yet.

@@ -6,7 +6,8 @@ A proof of concept: an OpenID Connect identity provider, built on Rock Solid Kno
 - [docs/decisions.md](docs/decisions.md): choices made and why
 - [docs/results.md](docs/results.md): evidence from the test runs
 - [SECURITY-REVIEW.md](SECURITY-REVIEW.md): audit against RFC 9964 and PR #195, with findings to fix before this leaves `localhost`
-- [docs/entra-external-mfa.md](docs/entra-external-mfa.md): research and proposed design for Entra external MFA (Phase 7); nothing built yet
+- [docs/entra-external-mfa.md](docs/entra-external-mfa.md): Entra external MFA (Phase 7): requirements, Microsoft's PQC position, and the test tenant. Built with a fixed test code; not yet tried with a real Entra
+- [docs/azure-hosting.md](docs/azure-hosting.md): running the three apps publicly on Azure
 
 ## Depends on an unmerged RSK pull request
 
@@ -116,6 +117,12 @@ dotnet test tests/PqcIdp.Rfc9964Tests
 
 ```powershell
 ./eng/test-rfc9964.ps1
+```
+
+The in-process tests cover the Entra external MFA step, against a simulated Entra, and the public-hosting rules. They need the RSK packages but no Docker:
+
+```powershell
+dotnet test tests/PqcIdp.HostTests
 ```
 
 The integration tests cover the brief's Phase 5 tests 1 to 10 against real containers, plus regression tests for the defects the security review found. They need Docker, and the RSK packages built as above. The tests make their own throwaway keys and start their own stacks on ports 6001 to 6203, so the developer stack on 5001 to 5007 can keep running.

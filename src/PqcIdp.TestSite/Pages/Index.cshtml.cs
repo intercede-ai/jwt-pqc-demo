@@ -4,14 +4,14 @@ using PqcIdp.Shared;
 
 namespace PqcIdp.TestSite.Pages;
 
-public class IndexModel(IHttpClientFactory httpClientFactory, PocRoutes routes) : PageModel
+public class IndexModel(IHttpClientFactory httpClientFactory, PocRoutes routes, IHostEnvironment environment) : PageModel
 {
     public PocRoutes Routes => routes;
     public List<(string Name, PlatformStatus? Status, string? Error)> Platforms { get; } = [];
 
     public async Task OnGetAsync()
     {
-        Platforms.Add(("TestSite (this site)", PlatformStatus.Current, null));
+        Platforms.Add(("TestSite (this site)", PlatformStatus.Current.ForPublic(environment), null));
         Platforms.Add(await Fetch("Identity provider", "idp", "platform"));
         Platforms.Add(await Fetch("Test API", "api", ""));
     }

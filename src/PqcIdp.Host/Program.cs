@@ -4,13 +4,14 @@ using IdentityServerHost.Quickstart.UI;
 using Microsoft.AspNetCore.CookiePolicy;
 using Microsoft.IdentityModel.Tokens;
 using PqcIdp.Host;
+using PqcIdp.Host.EntraMfa;
 using PqcIdp.Shared;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // The IdP's own store, written by the KeyTool: signing keys and client secrets. In containers it
 // is mounted read-only into the IdP only; the TestSite has a separate store (security review R1).
-builder.Configuration.AddUserSecrets(DevSecrets.IdpStoreId);
+builder.Configuration.AddPocStore(DevSecrets.IdpStoreId);
 
 var routes = new PocRoutes(builder.Configuration);
 
@@ -36,6 +37,9 @@ builder.Services.AddControllersWithViews();
 var issuer = builder.Configuration["Idp:Authority"]?.TrimEnd('/')
     ?? throw new InvalidOperationException("Idp:Authority is not configured.");
 
+// Microsoft Entra external MFA (docs/entra-external-mfa.md); off unless configured.
+var entraMfa = builder.Configuration.GetSection(EntraMfaOptions.Section).Get<EntraMfaOptions>() ?? new EntraMfaOptions();
+
 var identityServer = builder.Services
     .AddIdentityServer(options =>
     {
@@ -48,11 +52,12 @@ var identityServer = builder.Services
     .AddInMemoryIdentityResources(Config.IdentityResources)
     .AddInMemoryApiScopes(Config.ApiScopes(routes))
     .AddInMemoryApiResources(Config.ApiResources(routes))
-    .AddInMemoryClients(Config.Clients(routes, builder.Configuration).ToList())
-    .AddTestUsers(Config.Users)
+    .AddInMemoryClients([.. Config.Clients(routes, builder.Configuration), .. entraMfa.Enabled ? [EntraMfaExtensions.Client(entraMfa)] : Array.Empty<Open.IdentityServer.Models.Client>()])
+    .AddTestUsers(PublicHosting.TestUsers(builder.Configuration, builder.Environment))
     // Registered first, so RS256 stays the default for every client and API that names no
     // algorithm, and for back-channel logout tokens (brief, decision 4; PR #195).
-    .AddSigningCredential(rsaCertificate);
+    .AddSigningCredential(RsaKeys.Credential(rsaCertificate, PocRoutes.RS256))
+    .AddEntraMfa(entraMfa);
 
 // RSA-3072 under RS384 for the rs3072 route (brief addendum). A separate algorithm name,
 // because RSK picks a signing key by algorithm only, so a second RS256 key could never be used.
@@ -64,18 +69,18 @@ if (routes.All.Any(r => r.Algorithm == PocRoutes.RS384))
             "No RSA-3072 signing certificate. Run: dotnet run --project src/PqcIdp.KeyTool -- init");
     rsa3072Certificate = X509CertificateLoader.LoadPkcs12(
         Convert.FromBase64String(pfx3072), password: null, X509KeyStorageFlags.EphemeralKeySet);
-    identityServer.AddSigningCredential(rsa3072Certificate, PocRoutes.RS384);
+    identityServer.AddSigningCredential(RsaKeys.Credential(rsa3072Certificate, PocRoutes.RS384));
 }
 
 // After an RSA rotation (KeyTool rotate RS256|RS384), keep publishing the previous certificate's
-// public key until it is withdrawn. RSK gives it the key id thumbprint + algorithm, the same id
-// it had while it was signing, so tokens it signed still find it in the JWKS.
+// public key until it is withdrawn, under the key id it had while it was signing (RsaKeys), so
+// tokens it signed still find it in the JWKS.
 var validationOnlyKeys = new List<string>();
 foreach (var algorithm in new[] { PocRoutes.RS256, PocRoutes.RS384 }.Where(a => routes.All.Any(r => r.Algorithm == a)))
 {
     if (builder.Configuration[DevSecrets.RsaPreviousCert(algorithm)] is not { } previousCert) continue;
     var previous = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(previousCert));
-    identityServer.AddValidationKey(previous, algorithm);
+    identityServer.AddValidationKey(new Open.IdentityServer.Models.SecurityKeyInfo { Key = RsaKeys.Key(previous), SigningAlgorithm = algorithm });
     validationOnlyKeys.Add($"{algorithm} (certificate {previous.Thumbprint}, validation only)");
 }
 
@@ -121,6 +126,8 @@ foreach (var route in routes.All.Where(r => r.IsMlDsa))
 // how the POC runs locally; behind TLS (Azure) this is what you want anyway.
 builder.Services.Configure<CookiePolicyOptions>(o => o.Secure = CookieSecurePolicy.Always);
 
+if (!builder.Environment.IsDevelopment()) builder.Services.AddLoginRateLimit();
+
 var app = builder.Build();
 
 app.Logger.LogInformation("Signing keys: RS256 (default, certificate {Thumbprint}){Rsa3072}{MlDsa}{Validation}",
@@ -133,7 +140,17 @@ if (app.Environment.IsDevelopment())
 {
     app.UseDeveloperExceptionPage();
 }
+else
+{
+    // Public hosting (decisions D34). TLS ends at the platform's front end, which forwards the
+    // original scheme and address (ASPNETCORE_FORWARDEDHEADERS_ENABLED).
+    app.UseExceptionHandler("/home/error");
+    app.UseHsts();
+    app.UsePublicSiteHeaders();
+    app.UseRateLimiter();
+}
 
+app.UseDiscoveryContentLength();
 app.UseStaticFiles();
 app.UseCookiePolicy();
 app.UseRouting();
@@ -142,6 +159,6 @@ app.UseAuthorization();
 app.MapDefaultControllerRoute();
 
 // Platform facts for the TestSite's home page. Nothing secret: no keys, no configuration values.
-app.MapGet("/platform", () => Results.Ok(new { service = "PqcIdp.Host", platform = PlatformStatus.Current, mlDsaEnabled = routes.MlDsaEnabled }));
+app.MapGet("/platform", () => Results.Ok(new { service = "PqcIdp.Host", platform = PlatformStatus.Current.ForPublic(app.Environment), mlDsaEnabled = routes.MlDsaEnabled }));
 
 app.Run();

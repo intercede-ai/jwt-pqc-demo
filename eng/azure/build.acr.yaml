@@ -1,0 +1,14 @@
+# Azure Container Registry task: builds and pushes the three images in the cloud, so no local
+# Docker is needed. A task file rather than "az acr build", because eng/Dockerfile needs BuildKit.
+version: v1.1.0
+steps:
+  - build: -t $Registry/pqcidp-host:{{.Values.tag}} --build-arg PROJECT=PqcIdp.Host -f eng/Dockerfile .
+    env: ["DOCKER_BUILDKIT=1"]
+  - build: -t $Registry/pqcidp-testsite:{{.Values.tag}} --build-arg PROJECT=PqcIdp.TestSite -f eng/Dockerfile .
+    env: ["DOCKER_BUILDKIT=1"]
+  - build: -t $Registry/pqcidp-testapi:{{.Values.tag}} --build-arg PROJECT=PqcIdp.TestApi -f eng/Dockerfile .
+    env: ["DOCKER_BUILDKIT=1"]
+  - push:
+      - $Registry/pqcidp-host:{{.Values.tag}}
+      - $Registry/pqcidp-testsite:{{.Values.tag}}
+      - $Registry/pqcidp-testapi:{{.Values.tag}}

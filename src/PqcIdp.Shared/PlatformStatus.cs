@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace PqcIdp.Shared;
@@ -12,6 +13,13 @@ public sealed record PlatformStatus(
     bool MlDsaSupported)
 {
     public static PlatformStatus Current { get; } = Read();
+
+    /// <summary>
+    /// What an anonymous visitor may see: everything in Development, and elsewhere only whether
+    /// ML-DSA works, without version numbers (security review R6).
+    /// </summary>
+    public PlatformStatus ForPublic(IHostEnvironment environment) =>
+        environment.IsDevelopment() ? this : new("not shown", "not shown", "not shown", MlDsaSupported);
 
     private static PlatformStatus Read()
     {

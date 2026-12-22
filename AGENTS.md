@@ -15,7 +15,8 @@ Read before changing anything:
 | [docs/brief.md](docs/brief.md) | The spec. Sections 6 (security rules) and 8 (how to work) are binding |
 | [docs/decisions.md](docs/decisions.md) | Every non-obvious choice, D1 onwards, with the reason |
 | [docs/results.md](docs/results.md) | Evidence from actual runs, the run history and the recommendation |
-| [docs/entra-external-mfa.md](docs/entra-external-mfa.md) | Phase 7 research (branch `entra-eam`): Entra external MFA requirements, gaps in RSK, proposed design, test tenant. Design only; no code until James agrees it |
+| [docs/entra-external-mfa.md](docs/entra-external-mfa.md) | Phase 7 research (branch `entra-eam`): Entra external MFA requirements, gaps in RSK, test tenant. Built in `src/PqcIdp.Host/EntraMfa` with a fixed test code (D35) |
+| [docs/azure-hosting.md](docs/azure-hosting.md) | Public hosting. Outside Development the apps behave differently (D34). Deploying is public: only when James asks |
 | [README.md](README.md) | Build, run and test commands |
 | [SECURITY-REVIEW.md](SECURITY-REVIEW.md) | Audit of 21 December 2026 against RFC 9964 and PR #195. Its defects R1 to R3 were in our code and are fixed (decisions D30 to D32), each with a regression test in `SecurityReviewTests`. Do not reintroduce them. R4 onwards are open |
 
@@ -49,6 +50,8 @@ src/PqcIdp.TestApi             JWT API: one bearer scheme per route
 src/PqcIdp.KeyTool             init | list | rotate <alg> | withdraw <alg> [--store <folder>]
 src/PqcIdp.PlatformCheck       Phase 0 console check of ML-DSA support
 tests/PqcIdp.IntegrationTests  xUnit v3, black-box against throwaway compose stacks
+tests/PqcIdp.HostTests         in-process: Entra step and public-hosting rules; no Docker
+eng/azure/                     deploy.ps1, set-test-password.ps1, build.acr.yaml
 tests/PqcIdp.LegacyApi         API on the framework's default IdentityModel 8.19.2 (test 7)
 tests/PqcIdp.Rfc9964Tests      known-answer tests against RFC 9964 Appendix A.1; no Docker needed
 eng/test-rfc9964.ps1 / .sh     the same tests inside sdk:10.0-resolute (OpenSSL)
@@ -99,13 +102,15 @@ Each of these cost time once. The decision number has the detail.
 - RSK picks a signing key by **algorithm name only**. A second RSA key under RS256 would never be used, which is why RSA-3072 signs as RS384 (D29).
 - Register the RS256 certificate **first**: it is the default for anything that names no algorithm, including **back-channel logout tokens, which are always RS256** (D27).
 - Back-channel logout is sent when the browser loads the IdP's **sign-out iframe** (`/connect/endsession/callback`), not when the user signs out. The test harness has to fetch that iframe.
-- RSK key ids for certificates are thumbprint + algorithm (for example `…RS384`). `AddValidationKey(certificate, alg)` keeps the same id, which is what makes rotation work (D25).
+- RSA key ids come from `RsaKeys` (base64url thumbprint), because Entra wants a base64 `kid`. Use it for signing and validation keys alike, never RSK's certificate overloads, or rotation breaks (D25, D35).
+- RSK **ignores** `id_token_hint` and `claims` at the authorize endpoint. `EntraRequestReader` validates them.
 
 **ASP.NET Core**
 
 - With OIDC `AuthenticationMethod = FormPost`, signing out the cookie **with** properties makes its 302 win over the OIDC form, and the IdP never sees the sign-out. Sign out the cookie without properties (D18). This was our bug, not RSK's.
 - Return addresses go through `LocalUrl.IsLocal` in the TestSite. A hand-written check missed that browsers strip tabs from URLs, which gave an open redirect (D32).
 - With the server-side ticket store, the cookie sign-out deletes the ticket and the `id_token_hint` with it. `/signout` passes the id token through `HttpContext.Items` to `OnRedirectToIdentityProviderForSignOut` (D20).
+- Razor omits the antiforgery token when a form has an explicit `action`; add `asp-antiforgery="true"`.
 - ASP.NET Core 9+ uses **PAR** automatically against RSK. Expect it in logs.
 - The IdP's issuer is fixed (`IssuerUri` from `Idp:Authority`) and all three apps answer only to the host name in `AllowedHosts` (`localhost`). `127.0.0.1` gets 400. Do not set `AllowedHosts` back to `*` (D31).
 - JwtBearer rejects the **first** request with an unknown `kid` and only then refreshes the JWKS, at most once per `RefreshInterval` (5 min default). Withdrawn keys keep validating until the API's cache refreshes (12 h default). Both are findings in test 6, for RSA and ML-DSA alike (D25).

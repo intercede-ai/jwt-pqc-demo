@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Open.IdentityServer" />
+    <!-- Reads Entra's discovery document and keys (EntraMfa). -->
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
     <ProjectReference Include="..\PqcIdp.Shared\PqcIdp.Shared.csproj" />
   </ItemGroup>
 </Project>

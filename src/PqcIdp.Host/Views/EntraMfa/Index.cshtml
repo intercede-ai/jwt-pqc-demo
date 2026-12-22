@@ -1,0 +1,22 @@
+@model PqcIdp.Host.EntraMfa.EntraMfaViewModel
+<div class="login-page">
+    <div class="lead">
+        <h1>Enter your code</h1>
+        <p>Microsoft asked us to confirm it is you: <strong>@Model.User</strong></p>
+    </div>
+    <div class="alert alert-warning"><strong>Test system.</strong> The code is a fixed test value and gives no real protection.</div>
+    @if (Model.Error is not null)
+    {
+        <div id="code-error" class="alert alert-danger" role="alert">@Model.Error</div>
+    }
+    <form method="post" action="/entra-mfa" asp-antiforgery="true">
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        <div class="form-group">
+            <label for="code">6-digit code</label>
+            <input class="form-control" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus
+                   aria-invalid="@(Model.Error is null ? "false" : "true")" aria-describedby="@(Model.Error is null ? null : "code-error")" />
+        </div>
+        <button class="btn btn-primary" name="button" value="verify">Confirm</button>
+        <button class="btn btn-secondary" name="button" value="cancel">Cancel</button>
+    </form>
+</div>
