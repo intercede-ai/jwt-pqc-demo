@@ -1,0 +1,11 @@
+@inject PqcIdp.Host.EntraMfa.EntraMfaOptions EntraMfa
+@* On every sign-in page: this system proves an integration, not an identity. *@
+<div class="alert alert-warning" role="note">
+    <strong>Evaluation only.</strong>
+    This page exists to test Microsoft Entra external MFA and post-quantum token signing. It does not reliably verify who you are.
+    @if ((bool?)ViewData["EntraRequest"] == true)
+    {
+        <text>It will tell Microsoft you used a <strong>@PqcIdp.Host.EntraMfa.MfaMethods.All[EntraMfa.Method].Description</strong>, whatever you actually do here.</text>
+    }
+    Do not use it to protect anything real.
+</div>

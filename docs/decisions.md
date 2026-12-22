@@ -308,3 +308,13 @@ James asked to add Entra support to the existing IdP, not a separate host, and t
 - **RSA key ids are now the base64url certificate thumbprint**, on every route. Entra asks for a base64 `kid`; RSK's own form (hex thumbprint plus algorithm) is not valid base64. This changes D25's key id, not its behaviour.
 - **Answered the same day: Entra tolerates ML-DSA keys in the key set.** The key set Entra reads also holds two `AKP` keys without `x5c`, although Microsoft says keys must have it. Entra fetched that key set and accepted our RS256 token. So one IdP can serve Entra and ML-DSA clients together. This was seen once, on one tenant; Microsoft does not document it. If it ever changes, set `Pqc__EnableMlDsa=false` to confirm the cause, then split the host.
 - Tests: `tests/PqcIdp.HostTests`, in-process against a simulated Entra. A real Entra tenant completed a sign-in through the hosted IdP on 22 December 2026: the IdP logged the check as passed at 16:45:43 UTC, and Entra fetched discovery and keys within a second.
+
+## D36. The reported MFA method is a setting, and every sign-in page says it is for evaluation (2026-12-22)
+
+James wants to show Entra different kinds of MFA without building each one, and accepts that the claims may not match what the user did, provided the page says so.
+
+- `EntraMfa:Method` sets the one `amr` value, default `otp`. The IdP derives `acr` from Microsoft's method-to-factor table (`MfaMethods`), so the two claims cannot contradict each other. An unknown value stops the IdP at startup.
+- If Entra asks only for a kind of factor the configured method does not provide, the request is refused.
+- **A banner** on the login and code pages says the system is for evaluation only. The code page also names the method that will be reported.
+- The log records the `amr` and `acr` sent.
+- **Passwordless was considered and dropped.** Entra uses external MFA only as a second factor. Passkeys and phone sign-in count as complete MFA, so Entra would not call us. A single-factor certificate might work with a claimed biometric, but Microsoft does not list that pair and it was not tried.

@@ -23,6 +23,13 @@ public sealed class EntraMfaOptions
     /// </summary>
     public string TestCode { get; set; } = "123456";
 
+    /// <summary>
+    /// The method reported to Entra (the amr claim): one of <see cref="MfaMethods.All"/>. The page
+    /// asks for the test code whatever this says, so anything but "otp" is a false statement,
+    /// acceptable only for evaluation in a test tenant. The acr claim follows from it.
+    /// </summary>
+    public string Method { get; set; } = "otp";
+
     public string MetadataAddress { get; set; } = "https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration";
     public string RedirectUri { get; set; } = "https://login.microsoftonline.com/common/federation/externalauthprovider";
 

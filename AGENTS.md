@@ -104,6 +104,7 @@ Each of these cost time once. The decision number has the detail.
 - Back-channel logout is sent when the browser loads the IdP's **sign-out iframe** (`/connect/endsession/callback`), not when the user signs out. The test harness has to fetch that iframe.
 - RSA key ids come from `RsaKeys` (base64url thumbprint), because Entra wants a base64 `kid`. Use it for signing and validation keys alike, never RSK's certificate overloads, or rotation breaks (D25, D35).
 - RSK **ignores** `id_token_hint` and `claims` at the authorize endpoint. `EntraRequestReader` validates them.
+- The method reported to Entra is `EntraMfa:Method` (`MfaMethods` lists the valid ones and derives `acr`). Keep the evaluation banner on every sign-in page while the check is fake (D36).
 
 **ASP.NET Core**
 

@@ -47,14 +47,14 @@ public sealed class EntraMfaController(
         // sub, acr and amr of the ID token come from here. The request id ties this check to this request.
         await HttpContext.SignInAsync(new IdentityServerUser(entra.Subject)
         {
-            AuthenticationMethods = { EntraRequestReader.Amr },
+            AuthenticationMethods = { options.Method },
             AdditionalClaims =
             {
                 new Claim("acr", entra.Acr),
                 new Claim(EntraInteractionResponseGenerator.RequestClaim, entra.RequestId),
             },
         });
-        logger.LogInformation("Entra external MFA: passed for oid {Oid} in tenant {Tid}", entra.ObjectId, entra.TenantId);
+        logger.LogInformation("Entra external MFA: passed for oid {Oid} in tenant {Tid}; reporting amr={Amr} acr={Acr}", entra.ObjectId, entra.TenantId, options.Method, entra.Acr);
         return Redirect(returnUrl);
     }
 

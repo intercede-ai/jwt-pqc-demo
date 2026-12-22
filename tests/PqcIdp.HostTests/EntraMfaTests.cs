@@ -66,6 +66,30 @@ public sealed class EntraMfaTests(HostApp app) : IClassFixture<HostApp>
         Assert.Equal(20, Base64UrlEncoder.DecodeBytes(token.Kid).Length); // a base64 key id, as Entra asks
     }
 
+    public static TheoryData<string> Methods => new(PqcIdp.Host.EntraMfa.MfaMethods.All.Keys);
+
+    // Whatever method is configured, Entra gets that one method, and an acr value it asked for that
+    // the method's kind of factor satisfies.
+    [Theory, MemberData(nameof(Methods))]
+    public async Task The_configured_method_is_the_one_reported(string method)
+    {
+        using var configured = new HostApp { Settings = { ["EntraMfa:Method"] = method } };
+        using var browser = configured.NewBrowser();
+        var kind = PqcIdp.Host.EntraMfa.MfaMethods.All[method].Kind;
+        var other = kind == "possession" ? "inherence" : "possession";
+        string Ask(params string[] acr) => JsonSerializer.Serialize(new { id_token = new { acr = new { values = acr }, amr = new { values = new[] { method } } } });
+
+        var page = await ReachPageAsync(browser, FakeEntra.Request(FakeEntra.Hint(), claims: Ask(other, "knowledgeor" + kind)));
+        Assert.Contains("Evaluation only.", await browser.GetStringAsync(page));
+        var token = new JsonWebToken(Html.Field((await SubmitAsync(browser, page, "123456")).Html, "id_token"));
+        Assert.Equal(method, Assert.Single(token.GetPayloadValue<JsonElement>("amr").EnumerateArray()).GetString());
+        Assert.Equal("knowledgeor" + kind, token.GetPayloadValue<string>("acr"));
+
+        // Entra wants the other kind of factor: refused, not answered with a mismatch.
+        using var refused = await SendAsync(browser, FakeEntra.Request(FakeEntra.Hint(), nonce: "n2", claims: Ask(other)));
+        Assert.DoesNotContain("/entra-mfa", refused.Headers.Location?.ToString() ?? "");
+    }
+
     public static TheoryData<string> BadRequests => new("forged signature", "wrong audience", "other tenant", "issuer of another tenant",
         "too old", "from the future", "no hint", "not a token", "no sub", "no oid", "no claims", "otp not accepted", "acr we cannot meet", "malformed claims");
 

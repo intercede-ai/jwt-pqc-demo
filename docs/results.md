@@ -332,6 +332,7 @@ Not tested: **IIS** and **http.sys**. There is no IIS on this machine, and the b
 | 4 | **26 passed** | Same code as run 3, plus the test 9 hardening |
 | 5 | **35 of 35 passed** (2026-12-21) | The security fixes R1, R2 and R3 (decisions D30 to D32) and their 9 regression tests in `SecurityReviewTests`. About 10 minutes including image builds |
 | 6 | **35 of 35 passed** (2026-12-22) | Public hosting and the Entra step (decisions D34, D35), commit `b1ec328`, on branch `entra-eam`. Run in two halves at once: 29 and 6 tests. Also 28 of 28 in `tests/PqcIdp.HostTests` and 24 of 24 in `tests/PqcIdp.Rfc9964Tests` |
+| 7 | **35 of 35 passed** (2026-12-22) | The configurable MFA method and the evaluation banner (decisions D36), in two halves at once. Also 43 of 43 in `tests/PqcIdp.HostTests` |
 
 ### Clean clone (acceptance)
 

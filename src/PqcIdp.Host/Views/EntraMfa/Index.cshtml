@@ -1,10 +1,11 @@
 @model PqcIdp.Host.EntraMfa.EntraMfaViewModel
+@{ ViewData["EntraRequest"] = true; }
 <div class="login-page">
+    <partial name="_EvaluationBanner" />
     <div class="lead">
         <h1>Enter your code</h1>
         <p>Microsoft asked us to confirm it is you: <strong>@Model.User</strong></p>
     </div>
-    <div class="alert alert-warning"><strong>Test system.</strong> The code is a fixed test value and gives no real protection.</div>
     @if (Model.Error is not null)
     {
         <div id="code-error" class="alert alert-danger" role="alert">@Model.Error</div>

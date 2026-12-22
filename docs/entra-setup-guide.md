@@ -125,6 +125,31 @@ In the second browser:
 
 Entra gives up about five minutes after sending you to the IdP.
 
+## Changing the method reported to Entra
+
+Entra reads two claims in our token:
+
+| Claim | Meaning | Value |
+|---|---|---|
+| `amr` | The method used. Exactly one, in an array | One from the table below |
+| `acr` | The kind of factor, from the list Entra asked for | Worked out by the IdP from `amr` |
+
+You choose `amr`. Set `Method` under `EntraMfa` in `src/PqcIdp.Host/appsettings.json`, or on the hosted IdP:
+
+```powershell
+./eng/azure/deploy.ps1 -EntraMethod fido
+```
+
+| Kind of factor | Values |
+|---|---|
+| Something you have (possession) | `otp` one-time password, `fido` FIDO2, `hwk` hardware key, `swk` software key, `pop` proof of possession, `sc` smart card, `sms` text message, `tel` phone call |
+| Something you are (inherence) | `face`, `fpt` fingerprint, `iris`, `retina`, `vbm` voiceprint |
+
+- After a password, both kinds should work. Only `otp` has been tried with a real tenant.
+- There is no value for a second password or PIN: Entra does not accept one.
+- The IdP will not start with any other value.
+- **The page still asks for `123456` whatever you choose,** so anything but `otp` is a false statement. The banner on the page tells the user what will be reported. Entra may record it in the tenant's sign-in logs.
+
 ## If something goes wrong
 
 | What you see | Likely cause |

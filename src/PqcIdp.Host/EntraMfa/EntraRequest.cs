@@ -19,11 +19,6 @@ public sealed record EntraRequest(string Subject, string TenantId, string Object
 public sealed class EntraRequestReader(
     EntraMfaOptions options, IConfigurationManager<OpenIdConnectConfiguration> entraMetadata, TimeProvider clock, ILogger<EntraRequestReader> logger)
 {
-    /// <summary>The method this provider performs, in Entra's terms: a one-time password, a possession factor.</summary>
-    public const string Amr = "otp";
-    private static readonly string[] AcrWithPossession =
-        ["possessionorinherence", "knowledgeorpossession", "knowledgeorpossessionorinherence", "possession"];
-
     // Entra issues the hint already expired and abandons the attempt after about five minutes, so
     // its age is checked against iat instead of exp. Every other check stays on.
     private static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(10);
@@ -51,7 +46,7 @@ public sealed class EntraRequestReader(
         var oid = Claim(token, "oid");
         if (string.IsNullOrEmpty(token.Subject) || oid is null) return Refuse("id_token_hint has no sub or oid");
 
-        if (ChooseAcr(parameters["claims"]) is not { } acr) return Refuse("the requested acr and amr values do not allow a one-time password");
+        if (ChooseAcr(parameters["claims"]) is not { } acr) return Refuse("the requested acr and amr values do not allow the configured method");
 
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{hint}\n{parameters["nonce"]}\n{parameters["state"]}")));
         return (new EntraRequest(token.Subject, Claim(token, "tid")!, oid,
@@ -82,18 +77,18 @@ public sealed class EntraRequestReader(
     }
 
     /// <summary>
-    /// The first requested acr value that a possession factor satisfies; null when there is none, or
-    /// when the request lists methods without ours.
+    /// The first requested acr value that the configured method satisfies; null when there is none,
+    /// or when the request lists methods without ours.
     /// </summary>
-    private static string ChooseAcr(string claims)
+    private string ChooseAcr(string claims)
     {
         if (string.IsNullOrEmpty(claims)) return null;
         try
         {
             using var json = JsonDocument.Parse(claims);
             var idToken = json.RootElement.GetProperty("id_token");
-            if (Values(idToken, "amr") is { Count: > 0 } methods && !methods.Contains(Amr)) return null;
-            return Values(idToken, "acr").FirstOrDefault(AcrWithPossession.Contains);
+            if (Values(idToken, "amr") is { Count: > 0 } methods && !methods.Contains(options.Method)) return null;
+            return Values(idToken, "acr").FirstOrDefault(acr => MfaMethods.Satisfies(options.Method, acr));
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
         {

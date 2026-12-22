@@ -30,6 +30,20 @@ public sealed class PublicHostingTests
     }
 
     [Fact]
+    public void An_unknown_MFA_method_stops_the_IdP_and_lists_the_valid_ones()
+    {
+        using var app = new HostApp { Settings = { ["EntraMfa:Method"] = "pwd" } };
+        Assert.Contains("Entra accepts one of: otp, fido", Assert.ThrowsAny<Exception>(() => app.NewBrowser()).ToString());
+    }
+
+    [Fact]
+    public async Task The_login_page_says_it_is_for_evaluation_only()
+    {
+        using var app = new HostApp();
+        Assert.Contains("Evaluation only.", await app.NewBrowser().GetStringAsync("/Account/Login"));
+    }
+
+    [Fact]
     public void An_unresolved_key_vault_reference_stops_the_IdP_with_a_clear_message()
     {
         using var app = new HostApp { Settings = { [Hosting.StoreSetting] = "@Microsoft.KeyVault(SecretUri=https://x)" } };

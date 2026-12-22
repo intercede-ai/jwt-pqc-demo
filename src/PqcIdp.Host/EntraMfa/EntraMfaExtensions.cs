@@ -16,6 +16,11 @@ public static class EntraMfaExtensions
     public static IIdentityServerBuilder AddEntraMfa(this IIdentityServerBuilder builder, EntraMfaOptions options)
     {
         builder.Services.AddSingleton(options);
+        if (!MfaMethods.All.ContainsKey(options.Method))
+        {
+            throw new InvalidOperationException(
+                $"EntraMfa:Method is '{options.Method}'. Entra accepts one of: {string.Join(", ", MfaMethods.All.Keys)}.");
+        }
         if (!options.Enabled) return builder;
 
         if (string.IsNullOrWhiteSpace(options.TestCode)) throw new InvalidOperationException("EntraMfa:TestCode is empty.");

@@ -26,6 +26,7 @@ param(
     [string] $Name = "myid-pqcidp",
     [string] $EntraAppId = "",
     [string] $EntraTenants = "",
+    [string] $EntraMethod = "", # method reported to Entra, e.g. otp, fido, sc, fpt (docs/entra-setup-guide.md)
     [switch] $SkipBuild
 )
 $ErrorActionPreference = "Stop"
@@ -128,6 +129,7 @@ try {
             # Left alone when not given, so a plain redeploy keeps Entra working.
             if ($EntraAppId) { $settings.EntraMfa__AppId = $EntraAppId }
             if ($EntraTenants) { $settings.EntraMfa__AllowedTenants = $EntraTenants }
+            if ($EntraMethod) { $settings.EntraMfa__Method = $EntraMethod }
         }
         if ($key -eq "site") { $settings.Api__BaseUrl = $url.api }
         Write-Utf8 "$work/$key.json" ($settings | ConvertTo-Json)
