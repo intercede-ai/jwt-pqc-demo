@@ -68,6 +68,11 @@ try {
         try { Invoke-Az acr run -r $Registry -f eng/azure/build.acr.yaml --set "tag=$tag" . -o none } finally { Pop-Location }
     }
 
+    # Images are tagged with the commit, so -SkipBuild only works when this commit was built before.
+    foreach ($a in $apps.Values) {
+        if (-not (Test-Az acr repository show -n $Registry --image "$($a.Image):$tag")) { throw "No $($a.Image) image for commit $tag. Run again without -SkipBuild." }
+    }
+
     Write-Host "== Plan $Plan ($Sku)"
     if (-not (Test-Az appservice plan show -g $ResourceGroup -n $Plan)) {
         Invoke-Az appservice plan create -g $ResourceGroup -n $Plan --is-linux --sku $Sku -l $Location -o none

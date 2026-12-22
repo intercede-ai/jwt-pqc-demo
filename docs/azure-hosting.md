@@ -29,7 +29,7 @@ Then choose the password that `alice`, `bob` and `carol` sign in with:
 Once the test tenant exists (docs/entra-external-mfa.md, section 5), give the script our app registration's id and the tenant id:
 
 ```powershell
-./eng/azure/deploy.ps1 -SkipBuild -EntraAppId <application id> -EntraTenants <tenant id>
+./eng/azure/deploy.ps1 -EntraAppId <application id> -EntraTenants <tenant id>
 ```
 
 In Entra, use:
@@ -41,7 +41,7 @@ In Entra, use:
 | App ID | The application id |
 | Redirect URI on the app registration | `https://myid-pqcidp.azurewebsites.net/connect/authorize` |
 
-The code is `123456`. `-SkipBuild` reuses the images of the current commit, so they must have been built already.
+The code is `123456`. Adding `-SkipBuild` saves a few minutes, but only works if the current commit has been built before.
 
 ## What is different from running locally (decisions D34)
 
