@@ -1,6 +1,6 @@
 # Hosting on Azure
 
-The IdP, TestSite and TestApi can run as public containers on Azure App Service, the same pattern as the VirtualFido demo. **Status: scripted, not yet deployed.**
+The IdP, TestSite and TestApi can run as public containers on Azure App Service, the same pattern as the VirtualFido demo. **Status: live since 22 December 2026, from commit `b1ec328`.** Checked that day: discovery and keys, security headers, hidden diagnostics, and the hand-off from the TestSite to the IdP login page. A full hosted sign-in has not been tried yet, and Entra support is deployed but switched off until the test tenant exists.
 
 | App | Address |
 |---|---|

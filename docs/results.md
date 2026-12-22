@@ -331,6 +331,7 @@ Not tested: **IIS** and **http.sys**. There is no IIS on this machine, and the b
 | 3 | 25 passed, 1 failed | Test 6 now also rotates the RSA-3072 key (KeyTool `rotate RS384`, decisions D25); both rotation cases passed. **Test 9 failed once**: "no back-channel logout reached the TestSite". It passed in runs 1, 2 and 4, in the clean-clone run, and 5 times on its own, so the failure is intermittent and its cause is **not known**: the stack was removed before its logs could be read. The Docker VM clock was measured about 0.2 s *ahead* of Windows, which would not cause this failure. The test was hardened without loosening any check: it now compares only container timestamps (the new logout record against the one before sign-out), and a failure message now says whether the IdP's sign-out iframe was seen and what it returned |
 | 4 | **26 passed** | Same code as run 3, plus the test 9 hardening |
 | 5 | **35 of 35 passed** (2026-12-21) | The security fixes R1, R2 and R3 (decisions D30 to D32) and their 9 regression tests in `SecurityReviewTests`. About 10 minutes including image builds |
+| 6 | **35 of 35 passed** (2026-12-22) | Public hosting and the Entra step (decisions D34, D35), commit `b1ec328`, on branch `entra-eam`. Run in two halves at once: 29 and 6 tests. Also 28 of 28 in `tests/PqcIdp.HostTests` and 24 of 24 in `tests/PqcIdp.Rfc9964Tests` |
 
 ### Clean clone (acceptance)
 
