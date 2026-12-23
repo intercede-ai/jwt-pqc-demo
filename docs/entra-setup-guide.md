@@ -2,6 +2,8 @@
 
 Follow this to make a Microsoft Entra test tenant ask our identity provider for the second factor. It was written from a real setup on 22 December 2026, which worked. Allow about an hour.
 
+To hand this to someone else, use the PDF versions: [Part 1, create the tenant](<Entra test tenant - Part 1 - Create the tenant.pdf>) and [Part 2, set up external MFA](<Entra test tenant - Part 2 - Set up external MFA.pdf>). Part 2 needs their app registration added to the IdP, which accepts only one at a time (`EntraMfa:AppId`).
+
 **Use a test tenant only.** The second factor is a fixed code, `123456`. It proves nothing about the user.
 
 ## Before you start
